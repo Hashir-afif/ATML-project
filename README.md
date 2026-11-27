@@ -62,6 +62,10 @@ python scripts/aggregate.py                            # table: per-domain, mean
 Hyperparameter variants: `python scripts/run_sweep.py --methods tgp --seeds 0 --extra --lam 1.0 --tag lam1`
 (select using the `best_val` metric: `python scripts/aggregate.py --metric best_val`).
 
+**Team of 5, splitting the sweep across Kaggle accounts:** see [KAGGLE.md](KAGGLE.md).
+`run_sweep.py --shard i --num_shards 5` partitions the 84 runs into 5 disjoint chunks
+that merge with no filename collisions.
+
 Outputs per run in `results/<method>/<target>/seed<k>/`: `result.json` (config, val/test
 curves, timing, diagnostic summary) and, for TGP variants, `diag.npz` (per-pair similarity,
 utility, weight, class).

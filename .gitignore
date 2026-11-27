@@ -1,0 +1,9 @@
+.venv/
+data/raw/
+data/*.pt
+results/
+*.log
+__pycache__/
+*.pyc
+.pytest_cache/
+.claude/

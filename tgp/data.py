@@ -1,0 +1,45 @@
+"""Cached-feature PACS data with per-domain sampling and rotating domain roles."""
+import torch
+
+DOMAINS = ["art_painting", "cartoon", "photo", "sketch"]
+NUM_CLASSES = 7
+
+
+class FeatureBank:
+    """Holds cached backbone features on `device` and serves domain batches."""
+
+    def __init__(self, path, target, device):
+        blob = torch.load(path)
+        self.device = device
+        self.target = DOMAINS.index(target)
+        self.sources = [d for d in range(len(DOMAINS)) if d != self.target]
+        self.clean = blob["clean"].float().to(device)
+        self.aug = blob["aug"].float().to(device)
+        self.labels = blob["labels"].to(device)
+        domains, is_val = blob["domains"], blob["is_val"]
+        self.num_views = self.aug.shape[1]
+
+        self.train_idx = {d: torch.where((domains == d) & ~is_val)[0].to(device) for d in self.sources}
+        self.val_idx = torch.where(torch.isin(domains, torch.tensor(self.sources)) & is_val)[0].to(device)
+        self.test_idx = torch.where(domains == self.target)[0].to(device)
+
+    def sample(self, domain, n, gen, exclude=None):
+        """Random training batch of `n` items from `domain`, each with a random augmented view."""
+        pool = self.train_idx[domain]
+        if exclude is not None:
+            pool = pool[~torch.isin(pool, exclude)]
+        idx = pool[torch.randint(len(pool), (n,), generator=gen, device=self.device)]
+        views = torch.randint(self.num_views, (n,), generator=gen, device=self.device)
+        return idx, self.aug[idx, views], self.labels[idx]
+
+    def eval_set(self, which):
+        idx = self.val_idx if which == "val" else self.test_idx
+        return self.clean[idx], self.labels[idx]
+
+
+def roles(step, sources):
+    """Rotate source roles: returns (pair_domain_a, pair_domain_b, probe_domain)."""
+    k = step % len(sources)
+    probe = sources[k]
+    a, b = [d for d in sources if d != probe]
+    return a, b, probe

@@ -62,6 +62,11 @@ python scripts/aggregate.py                            # table: per-domain, mean
 Hyperparameter variants: `python scripts/run_sweep.py --methods tgp --seeds 0 --extra --lam 1.0 --tag lam1`
 (select using the `best_val` metric: `python scripts/aggregate.py --metric best_val`).
 
+**Full experiment in one go (overnight, ~2-3 h on one GPU):** double-click `run_overnight.bat`
+(or `python -u scripts/overnight.py`). It tunes λ / probe size / floor / clip on source val,
+runs the final 7-method × 4-fold × 3-seed comparison into `results/final/`, and writes
+`results/final/summary.txt`. Resumable: re-running skips finished runs. Log: `overnight.log`.
+
 **Team of 5, splitting the sweep across Kaggle accounts:** see [KAGGLE.md](KAGGLE.md).
 `run_sweep.py --shard i --num_shards 5` partitions the 84 runs into 5 disjoint chunks
 that merge with no filename collisions.

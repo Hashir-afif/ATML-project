@@ -54,6 +54,8 @@ def get_args(argv=None):
     ap.add_argument("--floor", type=float, default=0.2, help="uniform floor in pair weights")
     ap.add_argument("--clip", type=float, default=3.0, help="clip on normalised positive score")
     ap.add_argument("--score_every", type=int, default=1, help="score pairs every k steps (uniform otherwise)")
+    ap.add_argument("--probe_size", type=int, default=0,
+                    help="probe batch size for utility scoring; 0 = reuse the domain-C training batch")
     ap.add_argument("--eval_every", type=int, default=100)
     ap.add_argument("--diag_every", type=int, default=10, help="store pair diagnostics every k steps")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
@@ -119,7 +121,9 @@ def train(args):
                 sync(dev)
                 ts = time.perf_counter()
                 if args.method == "tgp_samedomain":
-                    _, xp, yp = bank.sample(a, B, gen, exclude=ia)
+                    _, xp, yp = bank.sample(a, args.probe_size or B, gen, exclude=ia)
+                elif args.probe_size:
+                    _, xp, yp = bank.sample(c, args.probe_size, gen)
                 else:
                     xp, yp = xc, yc
                 g_probe = probe_gradient(model, xp, yp)

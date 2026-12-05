@@ -33,6 +33,7 @@ from scipy.stats import spearmanr
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 os.chdir(ROOT)
+from tgp.system import keep_awake  # noqa: E402
 from tgp.data import DOMAINS, FeatureBank, roles  # noqa: E402
 from tgp.losses import pair_losses, select_hard_pairs  # noqa: E402
 from tgp.model import AdapterNet  # noqa: E402
@@ -152,6 +153,7 @@ def main():
     ap.add_argument("--batches", type=int, default=30, help="pair batches scored per checkpoint")
     ap.add_argument("--out", default="results/oracle")
     args = ap.parse_args()
+    keep_awake()
     os.makedirs(args.out, exist_ok=True)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
 

@@ -28,7 +28,8 @@ import torch.nn.functional as F
 
 from .data import DOMAINS, NUM_CLASSES, FeatureBank, roles
 from .losses import bounded_weights, pair_losses, pcl_loss, select_hard_pairs
-from .model import AdapterNet
+from .images import ImageBank
+from .model import AdapterNet, ResNetBackbone
 from .utility import pair_utilities, probe_gradient
 
 METHODS = ["erm", "supcon", "supcon_hard", "pcl", "tgp", "tgp_shuffled", "tgp_samedomain", "l2rw"]
@@ -42,6 +43,11 @@ def get_args(argv=None):
     ap.add_argument("--target", choices=DOMAINS, required=True)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--features", default="data/pacs_resnet18_feats.pt")
+    ap.add_argument("--backbone", choices=["cached", "resnet18", "resnet50"], default="cached",
+                    help="cached = frozen ResNet-18 features; otherwise fine-tune this ResNet on images")
+    ap.add_argument("--finetune", choices=["all", "layer4"], default="all")
+    ap.add_argument("--images", default="data/pacs_images.pt")
+    ap.add_argument("--backbone_lr", type=float, default=5e-5, help="backbone learning rate (DomainBed default)")
     ap.add_argument("--out_dir", default="results")
     ap.add_argument("--tag", default="", help="optional suffix to separate hyperparameter sweeps")
     ap.add_argument("--steps", type=int, default=3000)
@@ -65,11 +71,17 @@ def get_args(argv=None):
 
 
 @torch.no_grad()
-def accuracy(model, x, y):
+def accuracy(model, bank, which, amp):
     model.eval()
-    _, logits = model(x)
+    batches = bank.eval_batches(which) if hasattr(bank, "eval_batches") else [bank.eval_set(which)]
+    correct = total = 0
+    for x, y in batches:
+        with torch.autocast("cuda", dtype=torch.float16, enabled=amp):
+            _, logits = model(x)
+        correct += (logits.argmax(1) == y).sum().item()
+        total += len(y)
     model.train()
-    return (logits.argmax(1) == y).float().mean().item()
+    return correct / total
 
 
 def run_dir(args):
@@ -85,13 +97,29 @@ def train(args):
     np.random.seed(args.seed)
     gen = torch.Generator(device=dev).manual_seed(args.seed)
 
-    bank = FeatureBank(args.features, args.target, dev)
-    model = AdapterNet(num_classes=NUM_CLASSES, dropout=args.dropout).to(dev)
-    opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
+    finetune = args.backbone != "cached"
+    amp = finetune and str(dev).startswith("cuda")
+    if finetune:
+        bank = ImageBank(args.images, args.target, dev)
+        model = AdapterNet(num_classes=NUM_CLASSES, dropout=args.dropout,
+                           backbone=ResNetBackbone(args.backbone, args.finetune)).to(dev)
+        bb = [p for p in model.backbone.parameters() if p.requires_grad]
+        heads = [p for n, p in model.named_parameters() if not n.startswith("backbone.")]
+        groups = [{"params": heads, "lr": args.lr}, {"params": bb, "lr": args.backbone_lr}]
+    else:
+        bank = FeatureBank(args.features, args.target, dev)
+        model = AdapterNet(num_classes=NUM_CLASSES, dropout=args.dropout).to(dev)
+        groups = model.parameters()
+    opt = torch.optim.AdamW(groups, lr=args.lr, weight_decay=args.weight_decay)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, args.steps)
-    x_val, y_val = bank.eval_set("val")
-    x_test, y_test = bank.eval_set("test")
+    scaler = torch.amp.GradScaler("cuda", enabled=amp)
     B = args.batch_per_domain
+
+    def backbone_feats(x, grad=True):
+        """Backbone output in fp32 (identity for cached features)."""
+        with torch.set_grad_enabled(grad and torch.is_grad_enabled()), \
+                torch.autocast("cuda", dtype=torch.float16, enabled=amp):
+            return model.backbone(x).float()
 
     history, diag = [], {k: [] for k in ["step", "cls", "sim", "util", "weight"]}
     best = {"val": -1.0}
@@ -108,7 +136,9 @@ def train(args):
         x, y = torch.cat([xa, xb, xc]), torch.cat([ya, yb, yc])
         dom = torch.tensor([a] * B + [b] * B + [c] * B, device=dev)
 
-        h, logits = model(x)
+        f = backbone_feats(x)
+        h = model.adapter(f)
+        logits = model.classifier(h)
         loss_cls = F.cross_entropy(logits, y)
         loss_con = torch.zeros((), device=dev)
 
@@ -132,8 +162,10 @@ def train(args):
                     _, xp, yp = bank.sample(c, args.probe_size, gen)
                 else:
                     xp, yp = xc, yc
-                g_probe = probe_gradient(model, xp, yp)
-                util = pair_utilities(model, x[:n_ab], pairs, g_probe, args.tau)
+                # utility is computed on the adapter only (proposal), with backbone features held fixed
+                fp = f[n_ab:].detach() if xp is xc else backbone_feats(xp, grad=False)
+                g_probe = probe_gradient(model, fp, yp)
+                util = pair_utilities(model, f[:n_ab].detach(), pairs, g_probe, args.tau)
                 if args.method == "l2rw":  # Ren et al.: keep only positive alignment, normalise, no floor/clip
                     pos = util.clamp(min=0)
                     w = pos / pos.mean() if pos.sum() > 0 else torch.zeros_like(pos)
@@ -165,14 +197,15 @@ def train(args):
 
         loss = loss_cls + args.lam * loss_con
         opt.zero_grad(set_to_none=True)
-        loss.backward()
-        opt.step()
+        scaler.scale(loss).backward()
+        scaler.step(opt)
+        scaler.update()
         sched.step()
         sync(dev)
         t_step += time.perf_counter() - t0
 
         if (step + 1) % args.eval_every == 0 or step + 1 == args.steps:
-            va, te = accuracy(model, x_val, y_val), accuracy(model, x_test, y_test)
+            va, te = accuracy(model, bank, "val", amp), accuracy(model, bank, "test", amp)
             history.append({"step": step + 1, "val": va, "test": te,
                             "loss_cls": loss_cls.item(), "loss_con": loss_con.item()})
             if va > best["val"]:

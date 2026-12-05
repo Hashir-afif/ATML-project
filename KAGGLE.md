@@ -71,3 +71,37 @@ python scripts/run_sweep.py --targets sketch     # all 7 methods x 3 seeds, sket
 
 Either split is fine as long as the 84 runs are partitioned without overlap — `--shard`
 is just the least error-prone way to do that for 5 people.
+
+## Fine-tuned backbone runs (the main compute; use this split)
+
+Fine-tuning trains ResNet-18 end to end on images (DomainBed protocol, 5000 steps), so each run
+is ~12-20 min on a GPU instead of ~30 s. The full grid is 8 methods x 4 folds x 3 seeds = 96 runs,
+roughly 25 GPU-hours, so ~5 h per person when split 5 ways.
+
+Hyperparameters are not re-tuned for fine-tuning: every method reuses the settings chosen on source
+validation in the frozen stage (`configs/selected_configs.json`, committed to the repo).
+
+Each teammate, in a Kaggle notebook (GPU T4 or P100, Internet on):
+
+```python
+SHARD = 0            # <-- 0..4, different for each person
+REPO_URL = "https://github.com/<user>/<repo>.git"
+
+!git clone $REPO_URL repo
+%cd repo
+!pip install -q -r requirements.txt
+!python scripts/prepare_images.py          # downloads PACS, builds data/pacs_images.pt (~2 min, same split)
+!python -m pytest tests -q
+!python -u scripts/finetune_sweep.py --configs configs/selected_configs.json --shard $SHARD --num_shards 5
+!zip -r finetune_shard_$SHARD.zip results/
+```
+
+Kaggle sessions stop after 12 h, and the sweep resumes from finished runs. If a session dies,
+re-run the same cell; it skips every run that already has a `result.json`, as long as you first
+restore the earlier results (upload the previous zip as a dataset and unzip it into `results/`).
+
+Merge by unzipping every shard into one `results/`, then:
+
+```bash
+python scripts/aggregate.py --results results/finetune_resnet18
+```

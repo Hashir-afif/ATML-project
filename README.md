@@ -44,6 +44,7 @@ products ([utility.py](tgp/utility.py); verified in [tests/test_utility.py](test
 | `tgp` | transfer-utility weights, probe = domain C |
 | `tgp_shuffled` | ablation: TGP weights permuted across pairs |
 | `tgp_samedomain` | ablation: probe from domain A (disjoint samples) |
+| `l2rw` | baseline: pair-level Learning to Reweight, mixed all-source probe, relu/mean weights |
 
 ## Usage
 
@@ -68,15 +69,29 @@ runs the final 7-method × 4-fold × 3-seed comparison into `results/final/`, an
 `results/final/summary.txt`. Resumable: re-running skips finished runs. Log: `overnight.log`.
 
 **Team of 5, splitting the sweep across Kaggle accounts:** see [KAGGLE.md](KAGGLE.md).
-`run_sweep.py --shard i --num_shards 5` partitions the 84 runs into 5 disjoint chunks
+`finetune_sweep.py` / `run_sweep.py` with `--shard i --num_shards 5` partition the runs into 5 disjoint chunks
 that merge with no filename collisions.
 
 Outputs per run in `results/<method>/<target>/seed<k>/`: `result.json` (config, val/test
 curves, timing, diagnostic summary) and, for TGP variants, `diag.npz` (per-pair similarity,
 utility, weight, class).
 
-## Not yet done / next steps
+## Fine-tuned backbone
 
-- Hyperparameter selection (λ, τ, floor, clip, max_pairs) on source val.
-- Optional fine-tuning of ResNet `layer4` (needs on-the-fly images rather than cached features).
+`python scripts/prepare_images.py` builds `data/pacs_images.pt` (same split). Then
+`python -m tgp.train --method tgp --target sketch --backbone resnet18` trains ResNet-18 end to end
+(frozen BatchNorm, AMP, GPU-side augmentation, backbone lr 5e-5). TGP's utility is still computed
+on the adapter only, with backbone features held fixed. `scripts/finetune_sweep.py` runs the
+grid with the frozen-stage settings and supports `--shard` (see [KAGGLE.md](KAGGLE.md)).
+
+## Analysis
+
+- `scripts/oracle_study.py`: how well source-probe utility, hardness, the cosine form, the
+  same-domain probe and the mixed (L2RW) probe predict each pair's utility on the held-out target
+  (analysis only). Output: `results/oracle/summary.txt`.
+- `scripts/utility_noise.py`: reproducibility of the utility score vs probe batch size.
+
+## Not yet done
+
+- Cosine-form TGP training variant (only if the oracle study shows the cosine form predicts better).
 - Probe aggregation / scoring-frequency variants (`--score_every`).

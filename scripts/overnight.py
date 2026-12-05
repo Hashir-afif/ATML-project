@@ -25,6 +25,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 os.chdir(ROOT)
 from tgp.data import DOMAINS  # noqa: E402
+from tgp.system import keep_awake  # noqa: E402
 from tgp.train import METHODS, get_args, run_dir, train  # noqa: E402
 
 HDIR = os.path.join("results", "hsweep")
@@ -86,11 +87,6 @@ def pick(method, cfgs, steps):
     return best
 
 
-def keep_awake():
-    """Stop Windows from sleeping while this process runs (released automatically on exit)."""
-    if os.name == "nt":
-        import ctypes
-        ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x00000001)  # CONTINUOUS|SYSTEM_REQUIRED
 
 
 def main():

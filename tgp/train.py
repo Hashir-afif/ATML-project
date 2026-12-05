@@ -8,6 +8,8 @@ Methods (all see identical batches: B samples from each of the three source doma
   tgp             + SupCon weighted by transfer utility against the rotating probe domain
   tgp_shuffled    ablation: TGP weights randomly permuted across pairs
   tgp_samedomain  ablation: probe batch drawn from pair domain A (disjoint samples) instead of C
+  l2rw            baseline: pair-level Learning to Reweight (Ren et al. 2018) -- probe is a mixed batch
+                  from all three source domains (no cross-domain transfer), weights relu(u) / mean, no floor/clip
 
 Each step the source roles rotate: domains (A, B) supply cross-domain pairs and C is the probe.
 The probe is part of source *training* data; selection uses only the source val split.
@@ -29,9 +31,9 @@ from .losses import bounded_weights, pair_losses, pcl_loss, select_hard_pairs
 from .model import AdapterNet
 from .utility import pair_utilities, probe_gradient
 
-METHODS = ["erm", "supcon", "supcon_hard", "pcl", "tgp", "tgp_shuffled", "tgp_samedomain"]
-PAIR_METHODS = {"supcon", "supcon_hard", "tgp", "tgp_shuffled", "tgp_samedomain"}
-TGP_METHODS = {"tgp", "tgp_shuffled", "tgp_samedomain"}
+METHODS = ["erm", "supcon", "supcon_hard", "pcl", "tgp", "tgp_shuffled", "tgp_samedomain", "l2rw"]
+PAIR_METHODS = {"supcon", "supcon_hard", "tgp", "tgp_shuffled", "tgp_samedomain", "l2rw"}
+TGP_METHODS = {"tgp", "tgp_shuffled", "tgp_samedomain", "l2rw"}  # methods that score pairs by utility
 
 
 def get_args(argv=None):
@@ -122,13 +124,21 @@ def train(args):
                 ts = time.perf_counter()
                 if args.method == "tgp_samedomain":
                     _, xp, yp = bank.sample(a, args.probe_size or B, gen, exclude=ia)
+                elif args.method == "l2rw":
+                    k = (args.probe_size or 3 * B) // 3
+                    parts = [bank.sample(d, k, gen)[1:] for d in (a, b, c)]
+                    xp, yp = torch.cat([p[0] for p in parts]), torch.cat([p[1] for p in parts])
                 elif args.probe_size:
                     _, xp, yp = bank.sample(c, args.probe_size, gen)
                 else:
                     xp, yp = xc, yc
                 g_probe = probe_gradient(model, xp, yp)
                 util = pair_utilities(model, x[:n_ab], pairs, g_probe, args.tau)
-                w = bounded_weights(util, args.floor, args.clip)
+                if args.method == "l2rw":  # Ren et al.: keep only positive alignment, normalise, no floor/clip
+                    pos = util.clamp(min=0)
+                    w = pos / pos.mean() if pos.sum() > 0 else torch.zeros_like(pos)
+                else:
+                    w = bounded_weights(util, args.floor, args.clip)
                 if args.method == "tgp_shuffled":
                     w = w[torch.randperm(len(w), generator=gen, device=dev)]
                 sync(dev)

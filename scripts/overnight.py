@@ -1,8 +1,8 @@
 """Overnight pipeline: tune on source val -> final comparison -> results table. Fully resumable.
 
 Stages (selection uses ONLY avg source-val accuracy over the 4 folds, seed 0; never target test):
-  A  lambda for supcon, supcon_hard, pcl, tgp                      results/hsweep/
-  B  tgp probe batch size {reuse C batch (32), 128, 512}           results/hsweep/
+  A  lambda for supcon, supcon_hard, pcl, tgp, l2rw                     results/hsweep/
+  B  probe batch size for tgp and l2rw (0 = default)         results/hsweep/
   C  floor x clip for tgp and supcon_hard (the two weighted methods) results/hsweep/
   D  final: 7 methods x 4 held-out domains x seeds with the chosen settings; the TGP
      ablations (shuffled, samedomain) inherit TGP's chosen settings  results/final/
@@ -109,11 +109,12 @@ def main():
     log("Stage A: contrastive weight lambda")
     lams = [0.5, 0.25, 1.0, 2.0]  # default first so ties keep the default
     chosen = {"erm": {}}
-    for m in ["supcon", "supcon_hard", "pcl", "tgp"]:
+    for m in ["supcon", "supcon_hard", "pcl", "tgp", "l2rw"]:
         chosen[m] = pick(m, [{"lam": l} for l in lams], args.steps)
 
-    log("Stage B: TGP probe batch size (utility noise fix)")
-    chosen["tgp"] = pick("tgp", [dict(chosen["tgp"], probe_size=p) for p in [0, 128, 512]], args.steps)
+    log("Stage B: probe batch size for TGP and L2RW (utility noise fix)")
+    for m in ["tgp", "l2rw"]:
+        chosen[m] = pick(m, [dict(chosen[m], probe_size=p) for p in [0, 128, 512]], args.steps)
 
     log("Stage C: floor x clip for the two weighted methods")
     grid = [(0.2, 3.0), (0.0, 3.0), (0.2, 5.0), (0.0, 5.0), (0.5, 3.0)]

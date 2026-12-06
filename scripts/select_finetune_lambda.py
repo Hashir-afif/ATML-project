@@ -9,8 +9,10 @@ If a new lambda wins, the old seed-0 runs of that method (and of TGP's ablations
 lambda) are moved to results/finetune_resnet18_superseded/, the new runs are copied in, and the
 script lists the seed-0 runs that still need running.
 
-    python scripts/select_finetune_lambda.py
+    python scripts/select_finetune_lambda.py --methods tgp supcon_hard
+    python scripts/select_finetune_lambda.py --methods l2rw supcon pcl --base configs/finetune_configs.json
 """
+import argparse
 import glob
 import json
 import os
@@ -23,7 +25,6 @@ sys.path.insert(0, ROOT)
 from tgp.data import DOMAINS  # noqa: E402
 
 PILOT, CHECK, OLD = "results/finetune_resnet18", "results/finetune_lam0p1", "results/finetune_resnet18_superseded"
-CHECKED = ["tgp", "supcon_hard"]
 FOLLOWERS = {"tgp": ["tgp_shuffled", "tgp_samedomain"]}  # ablations use TGP's settings
 
 
@@ -36,10 +37,13 @@ def scores(root, method):
 
 
 def main():
-    cfg = json.load(open("configs/selected_configs.json"))
-    rerun = []
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--methods", nargs="+", default=["tgp", "supcon_hard"])
+    ap.add_argument("--base", default="configs/selected_configs.json", help="configs to start from")
+    args = ap.parse_args()
+    cfg = json.load(open(args.base))
     print(f"{'method':12s} {'lambda':>7s} {'source val':>11s} {'(target, info only)':>20s}")
-    for m in CHECKED:
+    for m in args.methods:
         old, new = scores(PILOT, m), scores(CHECK, m)
         for lam, val, test in (old, new):
             print(f"{m:12s} {lam:7.2f} {val:11.2f} {test:20.2f}")
@@ -52,14 +56,13 @@ def main():
                     os.makedirs(OLD, exist_ok=True)
                     shutil.move(src, os.path.join(OLD, k))
             shutil.copytree(os.path.join(CHECK, m), os.path.join(PILOT, m))
-            rerun += FOLLOWERS.get(m, [])
         else:
             print(f"  -> {m}: keep lambda {old[0]}")
     with open("configs/finetune_configs.json", "w") as f:
         json.dump(cfg, f, indent=1)
     print("wrote configs/finetune_configs.json")
-    print("seed-0 runs still to do in the fine-tuned grid:",
-          sorted(set(["supcon", "pcl", "tgp_samedomain"] + rerun)))
+    todo = [k for k in cfg if len(glob.glob(f"{PILOT}/{k}/*/seed0/result.json")) < len(DOMAINS)]
+    print("seed-0 runs still to do in the fine-tuned grid:", todo)
 
 
 if __name__ == "__main__":

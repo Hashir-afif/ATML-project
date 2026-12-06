@@ -1,0 +1,13 @@
+{
+ "tgp": {
+  "lam": 0.1,
+  "probe_size": 128,
+  "floor": 0.0,
+  "clip": 3.0
+ },
+ "supcon_hard": {
+  "lam": 0.1,
+  "floor": 0.2,
+  "clip": 3.0
+ }
+}

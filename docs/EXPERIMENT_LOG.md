@@ -1,0 +1,253 @@
+# Experiment log
+
+A record of every experiment we ran, what came out, and why we decided what to do next.
+Newest status is at the top; the full history follows in order. Add to the end when you run something.
+
+Raw summaries for the key runs are in [docs/results/](results/). Per-run outputs (`result.json`, training
+curves, pair diagnostics) live in `results/` on Hashir's machine and are not in git, because they're large
+and regenerable.
+
+---
+
+## Current status (2026-12-06)
+
+**Short version:** the method (TGP) does not beat simpler baselines, in either the frozen-backbone or the
+fine-tuned setting. The oracle study explains why. We are now finishing the 3-seed fine-tuned
+comparison on Kaggle and turning the project into "rigorous evaluation + diagnosis of when transfer
+signals help."
+
+| Setting | Best method | TGP | Verdict |
+|---|---|---|---|
+| Frozen ResNet-18, 3 seeds | L2RW 66.6 / SupCon-hard 66.6 | 65.9 | TGP loses, and doesn't beat its shuffled ablation |
+| Fine-tuned ResNet-18, seed 0 only | ERM 84.2 | 82.5 (last) | TGP loses again (needs 2 more seeds to confirm) |
+
+**Open decision:** re-check the contrastive loss weight λ for fine-tuning before the team runs the Kaggle
+grid (current λ values were tuned on the frozen backbone and may be too strong).
+
+**Next:** 76 remaining fine-tuned runs on Kaggle (see [KAGGLE.md](../KAGGLE.md)), then figures and write-up.
+
+---
+
+## Background: what we are testing
+
+Hypothesis from the proposal: when weighting hard cross-domain positive pairs for contrastive learning,
+a pair's **transfer utility** is a better weight than feature distance. Transfer utility is the gradient
+dot product between the pair's contrastive loss and the classification loss on a probe batch from a
+*different* source domain.
+
+Protocol, fixed for every experiment:
+- PACS, leave-one-domain-out (4 folds: art_painting, cartoon, photo, sketch held out in turn).
+- Each domain split 80/20 into train/val with a fixed seed. **Model selection uses only the source-domain
+  val split**, and the reported number is target accuracy at the best source-val checkpoint. The target
+  domain is never used for training or selection.
+- All methods see identical batches: 32 images from each of the 3 source domains per step, with
+  rotating roles (A, B give pairs, C is the probe).
+
+Methods compared:
+
+| Method | What it is |
+|---|---|
+| `erm` | cross-entropy only |
+| `supcon` | + SupCon on the 64 hardest cross-domain same-class pairs, equal weights |
+| `supcon_hard` | same pairs, weighted by hardness (1 − cosine similarity) |
+| `pcl` | proxy-based contrastive loss (Yao et al., CVPR 2022) |
+| `tgp` | **ours**: same pairs, weighted by transfer utility vs domain C |
+| `tgp_shuffled` | ablation: TGP's weights randomly permuted across pairs |
+| `tgp_samedomain` | ablation: probe drawn from pair domain A instead of C |
+| `l2rw` | baseline (added 2026-12-05): pair-level Learning to Reweight, probe mixed from all sources |
+
+---
+
+## Run 1: Pilot sweep, frozen backbone (2026-11-27)
+
+**Setup:** frozen ImageNet ResNet-18 with features cached once, plus a small trainable adapter and heads.
+Default hyperparameters (λ = 0.5, floor 0.2, clip 3, probe = the 32 domain-C images already in the batch),
+3000 steps, 7 methods × 4 folds × 3 seeds = 84 runs, ~36 min on a laptop RTX 4060.
+
+**Why frozen:** the proposal says to begin with a frozen backbone and a trainable adapter. It's cheap
+(~30 s per run), so we could test the whole pipeline and all baselines quickly.
+
+| Method | Art | Cartoon | Photo | Sketch | Avg | Seed std |
+|---|---|---|---|---|---|---|
+| tgp_shuffled | 70.25 | 53.80 | 95.37 | 47.56 | **66.74** | 0.18 |
+| supcon_hard | 70.05 | 53.30 | 95.53 | 47.31 | 66.55 | 0.11 |
+| **tgp** | 70.70 | 51.96 | 96.15 | 46.88 | 66.42 | 0.22 |
+| supcon | 70.59 | 52.82 | 95.71 | 46.07 | 66.30 | 0.52 |
+| pcl | 69.45 | 52.94 | 96.21 | 45.92 | 66.13 | 0.67 |
+| tgp_samedomain | 70.90 | 51.82 | 95.37 | 44.26 | 65.59 | 0.41 |
+| erm | 68.86 | 53.57 | 95.73 | 43.45 | 65.40 | 0.19 |
+
+**Result: negative.** Every contrastive method beats ERM by about 1 point, but **TGP doesn't beat its own
+shuffled ablation**. So its per-pair weights carried no useful information.
+
+**Decision:** before concluding anything, find out *why*. The proposal names "noisy utility estimate" as
+the main risk, so we tested that first.
+
+## Run 2: Utility noise diagnostic (2026-12-04)
+
+**Question:** is the utility score just noise? We scored the same pairs against two independent probe
+batches and checked whether they agree (`scripts/utility_noise.py`).
+
+| Probe batch size | Rank correlation between the two scores | Sign agreement |
+|---|---|---|
+| 32 (what Run 1 used) | 0.20–0.24 | **0.59** (0.5 = coin flip) |
+| 128 | 0.64–0.66 | 0.75–0.77 |
+| 512 | 0.84–0.85 | 0.85–0.89 |
+
+**Result:** at probe size 32 the weights were nearly random, which explains Run 1.
+
+**Decision:** add a `--probe_size` option. The proposal explicitly allows changing probe aggregation,
+so this is within scope. Then tune it properly.
+
+## Run 3: Hyperparameter tuning + final frozen comparison (2026-12-05)
+
+**Setup:** `scripts/overnight.py`, ~44 min. Tuning used source-val accuracy only, seed 0, averaged over the 4 folds:
+- **Stage A:** λ ∈ {0.25, 0.5, 1, 2} for each contrastive method.
+- **Stage B:** TGP probe size ∈ {32, 128, 512}.
+- **Stage C:** floor × clip grid for TGP and for SupCon-hard. SupCon-hard got the same tuning so the
+  comparison is fair.
+
+The TGP ablations inherit TGP's settings. Then 3 seeds × 4 folds with the chosen settings.
+
+Chosen settings ([selected_configs.json](results/selected_configs.json)):
+
+| Method | λ | Other |
+|---|---|---|
+| supcon | 0.25 | |
+| supcon_hard | 0.5 | floor 0.2, clip 3 |
+| pcl | 0.25 | |
+| tgp (+ ablations) | 0.25 | probe 128, floor 0, clip 3 |
+| l2rw (added in Run 4) | 0.25 | probe 128 |
+
+Note: source-val accuracy is close to saturated (all configs 88–89%), so tuning differences were small.
+Probe 128 vs 512 differed by only 0.1 points.
+
+Results (full table: [frozen_final_summary.txt](results/frozen_final_summary.txt)):
+
+| Method | Art | Cartoon | Photo | Sketch | **Avg** | Worst | Seed std |
+|---|---|---|---|---|---|---|---|
+| l2rw *(Run 4)* | 69.69 | 53.56 | 95.91 | 47.22 | **66.59** | 47.22 | 0.37 |
+| supcon_hard | 70.05 | 53.30 | 95.53 | 47.31 | **66.55** | 47.31 | 0.11 |
+| tgp_shuffled | 70.12 | 53.28 | 95.41 | 45.57 | 66.09 | 45.57 | 0.83 |
+| **tgp** | 70.62 | 52.92 | 95.89 | 43.97 | 65.85 | 43.97 | 0.28 |
+| supcon | 70.12 | 53.21 | 95.35 | 44.46 | 65.78 | 44.46 | 0.48 |
+| tgp_samedomain | 69.91 | 52.60 | 95.47 | 44.33 | 65.58 | 44.33 | 0.45 |
+| pcl | 69.22 | 53.77 | 95.39 | 43.69 | 65.52 | 43.69 | 0.57 |
+| erm | 68.86 | 53.57 | 95.73 | 43.45 | 65.40 | 43.45 | 0.19 |
+
+Paired comparison (same fold and seed, 12 pairs): TGP vs SupCon-hard −0.70 (wins 6/12),
+vs shuffled −0.25 (5/12), vs SupCon +0.07 (7/12), vs ERM +0.45 (7/12).
+
+**Result: still negative**, even with a less noisy probe. TGP is best on Art and Photo, but much worse on
+Sketch (44.0 vs 47.3). Utility and hardness are uncorrelated (rank correlation ≈ 0.01), so TGP really
+does pick different pairs; it just doesn't pick better ones.
+
+**Sanity check:** SupCon-hard and ERM reproduced Run 1 to 2 decimal places. The pipeline is deterministic,
+so differences between methods aren't run-to-run noise.
+
+## Review and replanning (2026-12-05)
+
+We had the idea reviewed for novelty and scope. Conclusions:
+- **Novelty:** it's a new combination, not a fully new idea. Our score is essentially Learning to
+  Reweight (Ren et al. 2018) applied to pairs, plus MLDG-style domain splits. That's fine for a course
+  project, but a reviewer will ask for an L2RW baseline.
+- **Main risk:** small, noisy gains, which we already saw. So the analysis has to stand on its own if the
+  method loses.
+
+Decisions, with only 2 weeks left:
+
+| Decision | Reason |
+|---|---|
+| Add the **L2RW baseline** | It's the obvious reviewer question: does the "transfer" part add anything beyond plain L2RW? |
+| Add an **oracle study** (analysis only) | Directly tests the core assumption: does "helps another source domain" predict "helps the unseen domain"? Useful whatever the accuracy numbers show |
+| Move to **fine-tuning the backbone** | With a frozen backbone every method sat within 1.2 points of ERM. Fine-tuning gives pair weighting a real chance to change the features. The proposal lists it as the next step |
+| **Cut** extra datasets, DomainNet, CLIP, hard negatives | Don't fit in 2 weeks of compute. Depth on PACS + analysis beats breadth |
+| Keep TGP's utility computed **on the adapter only** when fine-tuning | As in the proposal; keeps scoring cheap |
+
+## Run 4: Oracle study + L2RW (night of 2026-12-06)
+
+### Oracle study (`scripts/oracle_study.py`, full output: [oracle_summary.txt](results/oracle_summary.txt))
+
+For hard pairs at 4 points in training (steps 100, 500, 1500 and 3000 of a SupCon model), 4 folds × 3 seeds
+× 30 batches, we compared each signal with the **oracle**: the pair's utility against the *entire held-out
+target domain*. Target labels are used only for this measurement, never for training.
+
+| Signal | Rank correlation with oracle | Top-25% that help the target (base rate 52%) |
+|---|---|---|
+| TGP probe, all of domain C | 0.20 | 61% |
+| TGP probe, 128 images (what we train with) | 0.16 | 60% |
+| Cosine version | 0.19 | 62% |
+| Same-domain probe | **0.23** | **62%** |
+| Mixed all-source probe (L2RW) | 0.17 | 60% |
+| **Hardness (feature distance)** | **0.01** | 52% |
+| Random | 0.00 | 52% |
+
+Findings:
+1. **Gradient utility predicts target usefulness; hardness doesn't at all.** At the level of the signal,
+   this answers the research question in TGP's favour.
+2. **It isn't transfer-specific.** A same-domain probe predicts as well or better, so the signal means
+   "helps classification in general", not "helps a different domain."
+3. **It fades during training:** 0.36–0.46 at step 500, about 0 at step 3000. TGP's weights are
+   uninformative for the second half of training.
+4. **It's near zero when Sketch is held out** (0.04–0.06, vs 0.3–0.4 for Photo). That's exactly where TGP loses.
+5. **The probe domain matters.** For an Art target, a Photo probe gives 0.47 but a Cartoon probe 0.11.
+6. **The cosine form gives no gain** over the dot product.
+
+**Decision:** skip the planned cosine-form training variant (finding 6).
+
+**Open question for the report:** hardness has no relationship with target usefulness, yet SupCon-hard is
+best on Sketch. Its gain must come from something else, for example more alignment pressure overall.
+
+### L2RW, frozen backbone
+
+Tuned the same way (λ 0.25, probe 128); 3 seeds. **66.59 avg, tied best with SupCon-hard.** A mixed
+all-source probe does at least as well as TGP's rotating cross-domain probe, consistent with finding 2.
+
+## Run 5: Fine-tuned ResNet-18 pilot (night of 2026-12-06)
+
+**Setup:** ResNet-18 trained end to end (DomainBed protocol): 5000 steps, backbone lr 5e-5, heads lr 1e-3,
+frozen BatchNorm, mixed precision, GPU-side augmentation. Same splits and batches as before. Each method
+reuses its frozen-stage settings, because there was no time to re-tune. Seed 0, 4 folds, 5 key methods =
+20 runs, ~4.7 h on the laptop.
+
+Results (full table: [finetune_pilot_summary.txt](results/finetune_pilot_summary.txt)):
+
+| Method | Art | Cartoon | Photo | Sketch | **Avg** | Worst | ms/step |
+|---|---|---|---|---|---|---|---|
+| **erm** | **84.28** | 76.83 | 95.51 | **80.25** | **84.22** | 76.83 | 119 |
+| supcon_hard | 82.91 | 77.35 | **95.87** | 78.32 | 83.61 | 77.35 | 127 |
+| tgp_shuffled | 81.49 | **78.11** | 95.57 | 78.75 | 83.48 | **78.11** | 196 |
+| l2rw | 81.15 | 76.79 | 95.63 | 76.99 | 82.64 | 76.79 | 194 |
+| **tgp** | 81.84 | 74.87 | 95.33 | 77.98 | 82.51 | 74.87 | 196 |
+
+Findings:
+- **Fine-tuning raises everything a lot** (~65% → ~84% avg; Sketch 44% → 80%). Our ERM 84.2 is in the
+  normal published range for ResNet-18 on PACS, so the pipeline looks sound.
+- **ERM is best and TGP is last.** TGP is again below its shuffled ablation. This matches the DomainBed
+  finding (Gulrajani & Lopez-Paz, "In Search of Lost Domain Generalization") that well-tuned ERM is hard to beat.
+- TGP scoring costs **+65% training time** (196 vs 119 ms/step).
+- 5000 steps is enough: validation changes by only +0.3% over the last 1000 steps.
+
+**Caveats:** one seed only. The contrastive methods use λ values tuned for the frozen backbone, which may
+be too strong once the backbone itself is trained.
+
+**Decision:** run the remaining 76 runs of the fine-tuned grid on the 5 Kaggle accounts
+([KAGGLE.md](../KAGGLE.md)). Possibly re-check λ first (see open decision at the top).
+
+---
+
+## Where things are in the code
+
+| Thing | File |
+|---|---|
+| Core method: utility via one JVP for all pairs (unit-tested against per-pair gradients) | `tgp/utility.py`, `tests/test_utility.py` |
+| All methods and the training loop (frozen and fine-tuned) | `tgp/train.py` |
+| Frozen tuning + final comparison | `scripts/overnight.py` |
+| Fine-tuned grid (supports `--shard`) | `scripts/finetune_sweep.py` |
+| Oracle study / noise diagnostic | `scripts/oracle_study.py`, `scripts/utility_noise.py` |
+| Results tables | `scripts/aggregate.py --results <folder>` |
+
+## How to add an entry
+
+Add a new `## Run N: <name> (<date>)` section at the end with: **Setup** (what and why), the results
+table, **Result**, and **Decision** (what we do next and why). Update "Current status" at the top.

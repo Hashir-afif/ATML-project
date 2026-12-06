@@ -2,6 +2,8 @@
 
 ATML project (LUMS). Proposal: [ATML_Option_2_Transfer_Guided_Positives.pdf](ATML_Option_2_Transfer_Guided_Positives.pdf).
 
+**Start here:** [docs/EXPERIMENT_LOG.md](docs/EXPERIMENT_LOG.md) records every run, result and decision so far.
+
 **Question:** when weighting hard cross-domain positive pairs for contrastive alignment, is
 a *transfer* signal (does aligning this pair help classification on a different source
 domain?) better than feature distance alone?
@@ -93,5 +95,6 @@ grid with the frozen-stage settings and supports `--shard` (see [KAGGLE.md](KAGG
 
 ## Not yet done
 
-- Cosine-form TGP training variant (only if the oracle study shows the cosine form predicts better).
+- Remaining 76 runs of the fine-tuned grid (Kaggle, see [KAGGLE.md](KAGGLE.md)).
 - Probe aggregation / scoring-frequency variants (`--score_every`).
+- (Dropped: a cosine-form TGP variant. The oracle study showed no gain over the dot product.)

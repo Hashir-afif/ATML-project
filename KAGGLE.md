@@ -1,106 +1,63 @@
-# Running the sweep across 5 Kaggle accounts
+# Running the fine-tuned grid across 5 Kaggle accounts
 
-The full sweep is 7 methods x 4 target domains x 3 seeds = 84 independent training
-runs, each a few minutes on a GPU. `scripts/run_sweep.py --shard i --num_shards 5`
-splits those 84 runs round-robin into 5 roughly-equal, disjoint chunks (~17 each), so
-five people can each run one shard on their own Kaggle account in parallel and the
-results merge with zero name collisions (`results/<method>/<target>/seed<k>/`).
+The frozen-backbone experiments and the seed-0 fine-tune pilot are already done locally. What is
+left is the fine-tuned ResNet-18 grid: 8 methods x 4 held-out domains x 3 seeds, minus the 20 pilot
+runs = **76 runs**, ~16 min each on a T4, so **~4 GPU-hours per person** when split 5 ways.
 
-## One-time setup (whoever sets this up first)
+Each run uses the hyperparameters chosen on source validation in `configs/selected_configs.json`.
+Only start once the team agrees that file is final (pull the repo again if it changes).
 
-1. Push this repo to GitHub (can be a private repo — add the other 4 as collaborators,
-   or make it public).
-2. Build the feature cache once and share it, so the other 4 people don't each
-   re-download PACS and re-run ResNet-18 (~3 min, but no reason to repeat it 5x):
-   - Run `python scripts/prepare_pacs.py --views 10` once (already done locally:
-     `data/pacs_resnet18_feats.pt`, ~110MB).
-   - Upload that one file as a **Kaggle Dataset** (kaggle.com -> New Dataset), e.g.
-     named `pacs-resnet18-feats`, and share/make it accessible to the team (private
-     datasets can be shared with specific Kaggle usernames).
+## One-time setup
 
-## Each teammate (5 people, shard index 0-4)
+1. **Repo owner** (Hashir): add the other 4 as collaborators on
+   https://github.com/Hashir-afif/ATML-project (Settings -> Collaborators). The repo is private.
+2. **Everyone**: create a GitHub token so Kaggle can clone the private repo:
+   GitHub -> Settings -> Developer settings -> Personal access tokens -> Fine-grained ->
+   repository access: only `Hashir-afif/ATML-project`, permission **Contents: Read-only**.
+3. **Everyone**: in Kaggle, open a new notebook -> **Add-ons -> Secrets** -> add a secret named
+   `GITHUB_TOKEN` with that token, and tick it for the notebook. Never paste the token into a cell.
+4. Notebook settings: **Accelerator: GPU T4 x1** (or P100), **Internet: On**.
 
-1. New Kaggle Notebook -> Settings -> **Accelerator: GPU T4 x1** (or P100) -> Internet: On.
-2. Add the shared dataset as a notebook input: **+ Add Input** -> search the dataset
-   from step 2 above (e.g. `pacs-resnet18-feats`).
-3. Paste into a cell, replacing `SHARD` with your assigned number (0, 1, 2, 3, or 4)
-   and `REPO_URL` with the GitHub URL from step 1:
+## Each teammate: one cell, your shard number
 
-   ```python
-   SHARD = 0            # <-- each person uses a different number, 0..4
-   REPO_URL = "https://github.com/<user>/<repo>.git"
-
-   !git clone $REPO_URL repo
-   %cd repo
-   !pip install -q -r requirements.txt
-   !mkdir -p data
-   # the dataset is mounted read-only; copy the cached features into the repo's data/ dir
-   !cp /kaggle/input/pacs-resnet18-feats/pacs_resnet18_feats.pt data/
-
-   !python -m pytest tests -q                                   # sanity check (~10s)
-   !python scripts/run_sweep.py --shard $SHARD --num_shards 5    # ~15-25 min on a T4
-
-   !zip -r results_shard_$SHARD.zip results/
-   ```
-
-4. Download `results_shard_SHARD.zip` from the notebook's Output tab and send it to
-   whoever is aggregating (or commit it — the zip is small, a few MB of JSON).
-
-## Merging and reporting
-
-Whoever aggregates: unzip every `results_shard_*.zip` into the **same** `results/`
-directory at the repo root (paths never collide, since each run's directory is
-`results/<method>/<target>/seed<k>/`), then:
-
-```bash
-python scripts/aggregate.py
-```
-
-This prints the mean/worst-domain accuracy table (ERM, SupCon, hardness-weighted
-SupCon, PCL, TGP, and the two TGP ablations), seed std, and scoring overhead — the
-table the proposal's Evaluation section asks for.
-
-## If you'd rather split by something other than shard index
-
-`run_sweep.py` also takes `--methods`, `--targets`, `--seeds` directly, e.g. one
-person could instead own one target domain end-to-end:
-
-```bash
-python scripts/run_sweep.py --targets sketch     # all 7 methods x 3 seeds, sketch only
-```
-
-Either split is fine as long as the 84 runs are partitioned without overlap — `--shard`
-is just the least error-prone way to do that for 5 people.
-
-## Fine-tuned backbone runs (the main compute; use this split)
-
-Fine-tuning trains ResNet-18 end to end on images (DomainBed protocol, 5000 steps), so each run
-is ~12-20 min on a GPU instead of ~30 s. The full grid is 8 methods x 4 folds x 3 seeds = 96 runs,
-roughly 25 GPU-hours, so ~5 h per person when split 5 ways.
-
-Hyperparameters are not re-tuned for fine-tuning: every method reuses the settings chosen on source
-validation in the frozen stage (`configs/selected_configs.json`, committed to the repo).
-
-Each teammate, in a Kaggle notebook (GPU T4 or P100, Internet on):
+| Shard | Person |
+|---|---|
+| 0 | |
+| 1 | |
+| 2 | |
+| 3 | |
+| 4 | |
 
 ```python
-SHARD = 0            # <-- 0..4, different for each person
-REPO_URL = "https://github.com/<user>/<repo>.git"
+SHARD = 0            # <-- your number from the table, 0..4
 
-!git clone $REPO_URL repo
+from kaggle_secrets import UserSecretsClient
+token = UserSecretsClient().get_secret("GITHUB_TOKEN")
+!git clone -q https://{token}@github.com/Hashir-afif/ATML-project.git repo
 %cd repo
 !pip install -q -r requirements.txt
-!python scripts/prepare_images.py          # downloads PACS, builds data/pacs_images.pt (~2 min, same split)
+!python scripts/prepare_images.py          # downloads PACS (~2 min), same train/val split as ours
 !python -m pytest tests -q
-!python -u scripts/finetune_sweep.py --configs configs/selected_configs.json --shard $SHARD --num_shards 5
-!zip -r finetune_shard_$SHARD.zip results/
+# seeds 1-2 for every method, plus seed 0 for the three methods the pilot did not run
+!python -u scripts/finetune_sweep.py --configs configs/selected_configs.json --seeds 1 2 --shard $SHARD --num_shards 5
+!python -u scripts/finetune_sweep.py --configs configs/selected_configs.json --seeds 0 --methods supcon pcl tgp_samedomain --shard $SHARD --num_shards 5
+!zip -qr /kaggle/working/finetune_shard_$SHARD.zip results/
 ```
 
-Kaggle sessions stop after 12 h, and the sweep resumes from finished runs. If a session dies,
-re-run the same cell; it skips every run that already has a `result.json`, as long as you first
-restore the earlier results (upload the previous zip as a dataset and unzip it into `results/`).
+When it finishes, download `finetune_shard_<n>.zip` from the notebook's **Output** tab and send it to
+Hashir (or upload it to the shared drive).
 
-Merge by unzipping every shard into one `results/`, then:
+**If the session dies** (Kaggle stops sessions after 12 h, or if you close the tab on an interactive
+session): re-run the cell. Runs are skipped only if their `result.json` exists in this session, so to
+avoid redoing finished runs, first upload your earlier zip as a Kaggle dataset and unzip it into
+`repo/results/` before the sweep lines. Use **Save Version -> Save & Run All (commit)** to run in the
+background without keeping the browser open.
+
+## Merging (Hashir, locally)
+
+Unzip every `finetune_shard_*.zip` into the repo's `results/` folder. Run paths never collide
+(`results/finetune_resnet18/<method>/<target>/seed<k>/`), so the pilot's seed-0 runs and everyone's
+shards sit side by side. Then:
 
 ```bash
 python scripts/aggregate.py --results results/finetune_resnet18

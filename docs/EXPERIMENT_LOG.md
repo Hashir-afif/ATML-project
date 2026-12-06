@@ -21,8 +21,7 @@ signals help."
 | Frozen ResNet-18, 3 seeds | L2RW 66.6 / SupCon-hard 66.6 | 65.9 | TGP loses, and doesn't beat its shuffled ablation |
 | Fine-tuned ResNet-18, seed 0 only | ERM 84.2 | 82.5 (last) | TGP loses again (needs 2 more seeds to confirm) |
 
-**Open decision:** re-check the contrastive loss weight λ for fine-tuning before the team runs the Kaggle
-grid (current λ values were tuned on the frozen backbone and may be too strong).
+**Done (Run 6):** λ re-checked for TGP and SupCon-hard under fine-tuning; both moved to 0.1. **Open:** whether to re-check λ for L2RW, SupCon and PCL too before the Kaggle grid.
 
 **Next:** 76 remaining fine-tuned runs on Kaggle (see [KAGGLE.md](../KAGGLE.md)), then figures and write-up.
 
@@ -251,3 +250,39 @@ be too strong once the backbone itself is trained.
 
 Add a new `## Run N: <name> (<date>)` section at the end with: **Setup** (what and why), the results
 table, **Result**, and **Decision** (what we do next and why). Update "Current status" at the top.
+
+## Run 6: Fine-tuning λ check (2026-12-06, 10:40–12:23)
+
+**Why:** in Run 5 every contrastive method used the λ tuned on the frozen backbone. A fine-tuned backbone
+may want a weaker contrastive term, and we didn't want anyone to say the contrastive methods were
+handicapped against ERM.
+
+**Setup:** TGP and SupCon-hard fine-tuned at λ = 0.1 (seed 0, 4 folds, 8 runs, `run_lamcheck.bat`).
+`scripts/select_finetune_lambda.py` picks λ per method by mean **source-val** accuracy only, and writes
+`configs/finetune_configs.json`. TGP's ablations follow TGP's λ.
+
+| Method | λ | Source val (decides) | Target avg (info only) |
+|---|---|---|---|
+| TGP | 0.25 | 96.23 | 82.51 |
+| TGP | **0.1** ✓ | 96.28 | 83.02 |
+| SupCon-hard | 0.5 | 96.19 | 83.61 |
+| SupCon-hard | **0.1** ✓ | 96.37 | 84.04 |
+
+Fine-tuned seed-0 table after the switch:
+
+| Method | Art | Cartoon | Photo | Sketch | **Avg** |
+|---|---|---|---|---|---|
+| erm | 84.28 | 76.83 | 95.51 | 80.25 | **84.22** |
+| supcon_hard (λ 0.1) | 85.21 | 78.07 | 95.09 | 77.81 | 84.04 |
+| tgp (λ 0.1) | 81.40 | 75.47 | 95.75 | 79.46 | 83.02 |
+| l2rw (λ 0.25) | 81.15 | 76.79 | 95.63 | 76.99 | 82.64 |
+
+**Result:** a smaller λ helps both methods a little. SupCon-hard nearly ties ERM; TGP is still ~1 point
+behind both. Source-val differences were tiny (0.05–0.18 points), so the choice is weakly determined.
+
+**Decision:** use λ = 0.1 for TGP (and its ablations) and SupCon-hard in the fine-tuned grid. Old λ runs
+were moved to `results/finetune_resnet18_superseded/`. Seed-0 runs still to do: supcon, pcl,
+tgp_samedomain, tgp_shuffled.
+
+**Open:** L2RW, SupCon and PCL still use the frozen-stage λ (0.25). They weren't re-checked, which is
+slightly unfair to them (especially L2RW, the key baseline).

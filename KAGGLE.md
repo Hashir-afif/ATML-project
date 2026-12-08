@@ -7,7 +7,7 @@ ResNet-18 grid: 8 methods x 4 held-out domains x 2 seeds = **64 runs**, ~11-17 m
 
 Each run uses the fine-tuning hyperparameters chosen on source validation in
 `configs/finetune_configs.json` (lambda re-checked for fine-tuning, Runs 6-7 in the log). Only start
-after Hashir confirms that file is final.
+after Hashir confirms that file is final. **It is final as of 2026-12-08: start whenever you are set up.**
 
 ## One-time setup
 

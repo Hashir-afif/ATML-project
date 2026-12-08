@@ -1,7 +1,7 @@
 .venv/
 data/raw/
 data/*.pt
-results/
+/results/
 *.log
 __pycache__/
 *.pyc

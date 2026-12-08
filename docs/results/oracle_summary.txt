@@ -1,0 +1,47 @@
+
+== Overall: Spearman with oracle (rho_*) and top-25% precision (prec_*); base rate = oracle_frac_pos ==
+                  mean  std_over_seeds
+rho_tgp_p128     0.157           0.008
+rho_tgp_fullC    0.198           0.063
+rho_cos_fullC    0.188           0.060
+rho_samedomain   0.232           0.059
+rho_mixed_src    0.168           0.069
+rho_hardness     0.007           0.018
+rho_random       0.001           0.002
+prec_tgp_p128    0.597           0.005
+prec_tgp_fullC   0.614           0.036
+prec_cos_fullC   0.616           0.030
+prec_samedomain  0.623           0.030
+prec_mixed_src   0.601           0.036
+prec_hardness    0.515           0.007
+prec_random      0.522           0.010
+oracle_frac_pos  0.521           0.007
+== Spearman with oracle, by held-out target ==
+              rho_tgp_p128  rho_tgp_fullC  rho_cos_fullC  rho_samedomain  rho_mixed_src  rho_hardness  rho_random
+target                                                                                                           
+art_painting         0.169          0.239          0.235           0.329          0.239        -0.015       0.016
+cartoon              0.113          0.137          0.125           0.146          0.107         0.020       0.006
+photo                0.307          0.356          0.339           0.400          0.315         0.038      -0.008
+sketch               0.039          0.061          0.052           0.051          0.009        -0.014      -0.009
+== Spearman with oracle, by training step ==
+      rho_tgp_p128  rho_tgp_fullC  rho_cos_fullC  rho_samedomain  rho_mixed_src  rho_hardness  rho_random
+step                                                                                                     
+100          0.215          0.268          0.266           0.312          0.269         0.077      -0.002
+500          0.286          0.355          0.331           0.463          0.262        -0.002      -0.002
+1500         0.137          0.170          0.158           0.170          0.229        -0.026      -0.006
+3000        -0.010         -0.001         -0.004          -0.019         -0.088        -0.019       0.014
+== Spearman with oracle, by (target, probe domain) ==
+                           rho_tgp_p128  rho_tgp_fullC  rho_cos_fullC  rho_samedomain  rho_mixed_src  rho_hardness  rho_random
+target       probe                                                                                                            
+art_painting cartoon              0.163          0.105          0.088           0.527          0.240        -0.041       0.026
+             photo                0.214          0.473          0.469           0.240          0.263        -0.081       0.014
+             sketch               0.130          0.139          0.149           0.220          0.215         0.078       0.007
+cartoon      art_painting         0.150          0.176          0.169           0.132          0.093        -0.052       0.012
+             photo                0.102          0.108          0.094           0.151          0.102         0.005      -0.016
+             sketch               0.087          0.128          0.112           0.154          0.127         0.107       0.021
+photo        art_painting         0.410          0.520          0.500           0.219          0.338         0.025      -0.011
+             cartoon              0.304          0.336          0.305           0.527          0.294         0.052      -0.025
+             sketch               0.207          0.212          0.212           0.454          0.315         0.037       0.010
+sketch       art_painting         0.031          0.120          0.116          -0.050         -0.028        -0.037      -0.021
+             cartoon             -0.010          0.017         -0.012           0.100          0.047        -0.009      -0.006
+             photo                0.095          0.046          0.051           0.104          0.010         0.005      -0.001

@@ -9,21 +9,20 @@ and regenerable.
 
 ---
 
-## Current status (2026-12-06)
+## Current status (2026-12-08)
 
-**Short version:** the method (TGP) does not beat simpler baselines, in either the frozen-backbone or the
-fine-tuned setting. The oracle study explains why. We are now finishing the 3-seed fine-tuned
-comparison on Kaggle and turning the project into "rigorous evaluation + diagnosis of when transfer
-signals help."
+**Short version:** the method (TGP) does not beat simpler baselines. In the frozen-backbone setting it
+loses to L2RW and SupCon-hard; in the fine-tuned setting (seed 0) it sits in the middle, below ERM,
+SupCon-hard and SupCon. The oracle study explains why. All hyperparameters are now final, every method
+had the same λ check, and the full seed-0 row is done.
 
 | Setting | Best method | TGP | Verdict |
 |---|---|---|---|
 | Frozen ResNet-18, 3 seeds | L2RW 66.6 / SupCon-hard 66.6 | 65.9 | TGP loses, and doesn't beat its shuffled ablation |
-| Fine-tuned ResNet-18, seed 0 only | ERM 84.2 | 82.5 (last) | TGP loses again (needs 2 more seeds to confirm) |
+| Fine-tuned ResNet-18, seed 0 only | ERM 84.2 / SupCon-hard 84.0 | 83.0 (4th of 8) | TGP loses; slightly above its ablations, within noise |
 
-**Done (Run 6):** λ re-checked for TGP and SupCon-hard under fine-tuning; both moved to 0.1. **Open:** whether to re-check λ for L2RW, SupCon and PCL too before the Kaggle grid.
-
-**Next:** 76 remaining fine-tuned runs on Kaggle (see [KAGGLE.md](../KAGGLE.md)), then figures and write-up.
+**Next:** team runs seeds 1-2 on Kaggle (64 runs, ~3.5 h each, [KAGGLE.md](../KAGGLE.md)), then figures
+and write-up.
 
 ---
 
@@ -286,3 +285,55 @@ tgp_samedomain, tgp_shuffled.
 
 **Open:** L2RW, SupCon and PCL still use the frozen-stage λ (0.25). They weren't re-checked, which is
 slightly unfair to them (especially L2RW, the key baseline).
+
+## Run 7: λ check for L2RW, SupCon, PCL + complete seed-0 row (night of 2026-12-08, 23:31–05:35)
+
+**Why:** after Run 6 only TGP and SupCon-hard had a fine-tuning λ check, which is unfair to the other
+baselines (especially L2RW). We gave every contrastive method the same check, and also ran the two TGP
+ablations at seed 0, so the whole seed-0 row is done locally and Kaggle only needs seeds 1-2.
+
+**Setup:** `run_lamcheck2.bat`. SupCon and PCL at λ 0.25 and 0.1, L2RW at 0.1 (its 0.25 run existed),
+then `select_finetune_lambda.py --methods l2rw supcon pcl` on **source val only**, then TGP's ablations
+at λ 0.1. 28 runs, 0 failures.
+
+| Method | λ 0.25: source val / target | λ 0.1: source val / target | Chosen |
+|---|---|---|---|
+| L2RW | **96.15** / 82.64 | 95.88 / 83.89 | 0.25 |
+| SupCon | **96.52** / 83.80 | 96.47 / 84.34 | 0.25 |
+| PCL | 96.42 / 83.36 | **96.55** / 82.77 | 0.1 |
+
+**Important caveat for the report:** in all three cases source validation picked the λ that is *worse* on
+the held-out domain (by 0.5–1.3 points). Source-val gaps were tiny (0.05–0.27 points), so the choice is
+close to a coin flip. This is the known weakness of training-domain validation (DomainBed reports the
+same). We still follow the protocol, because choosing on target accuracy would be cheating. But it means
+fine-tuned differences of about ±1 point are within what λ selection alone can swing.
+
+Final fine-tuning configs ([finetune_configs.json](results/finetune_configs.json)):
+
+| Method | λ | Other |
+|---|---|---|
+| supcon | 0.25 | |
+| supcon_hard | 0.1 | floor 0.2, clip 3 |
+| pcl | 0.1 | |
+| tgp (+ ablations) | 0.1 | probe 128, floor 0, clip 3 |
+| l2rw | 0.25 | probe 128 |
+
+**Complete seed-0 fine-tuned table** ([finetune_seed0_summary.txt](results/finetune_seed0_summary.txt)):
+
+| Method | Art | Cartoon | Photo | Sketch | **Avg** | Worst | ms/step |
+|---|---|---|---|---|---|---|---|
+| erm | 84.28 | 76.83 | 95.51 | **80.25** | **84.22** | 76.83 | 119 |
+| supcon_hard | **85.21** | **78.07** | 95.09 | 77.81 | 84.04 | **77.81** | 130 |
+| supcon | 83.35 | 77.52 | 95.57 | 78.75 | 83.80 | 77.52 | 125 |
+| **tgp** | 81.40 | 75.47 | 95.75 | 79.46 | 83.02 | 75.47 | 197 |
+| pcl | 80.96 | 77.01 | **95.93** | 77.20 | 82.77 | 77.01 | 118 |
+| tgp_shuffled | 82.62 | 76.62 | 95.33 | 76.41 | 82.74 | 76.41 | 192 |
+| l2rw | 81.15 | 76.79 | 95.63 | 76.99 | 82.64 | 76.79 | 194 |
+| tgp_samedomain | 82.57 | 76.54 | 93.95 | 77.04 | 82.52 | 76.54 | 193 |
+
+**Result (seed 0 only):** ERM, SupCon-hard and SupCon form the top group (83.8–84.2). TGP is in the middle
+group. For the first time TGP is slightly *above* both of its ablations (+0.3 over shuffled, +0.5 over
+same-domain), but these gaps are smaller than the λ-selection noise above, so they need seeds 1-2 before
+reading anything into them.
+
+**Decision:** configs are final. The team runs seeds 1-2 on Kaggle (64 runs, [KAGGLE.md](../KAGGLE.md)).

@@ -1,0 +1,21 @@
+selected configs (by source val): {"erm": {}, "supcon": {"lam": 0.25}, "supcon_hard": {"lam": 0.5, "floor": 0.2, "clip": 3.0}, "pcl": {"lam": 0.25}, "tgp": {"lam": 0.25, "probe_size": 128, "floor": 0.0, "clip": 3.0}, "l2rw": {"lam": 0.25, "probe_size": 128}, "tgp_shuffled": {"lam": 0.25, "probe_size": 128, "floor": 0.0, "clip": 3.0}, "tgp_samedomain": {"lam": 0.25, "probe_size": 128, "floor": 0.0, "clip": 3.0}}
+
+metric: test_at_best_val  (accuracy %, std over seeds)
+                art_painting  cartoon  photo  sketch    avg  avg_std  worst  seeds  ms/step  ms score
+method                                                                                               
+l2rw                   69.69    53.56  95.91   47.22  66.59     0.37  47.22      3     8.62      4.56
+supcon_hard            70.05    53.30  95.53   47.31  66.55     0.11  47.31      3     3.56      0.00
+tgp_shuffled           70.12    53.28  95.41   45.57  66.09     0.83  45.57      3     7.44      3.91
+tgp                    70.62    52.92  95.89   43.97  65.85     0.28  43.97      3     7.57      3.91
+supcon                 70.12    53.21  95.35   44.46  65.78     0.48  44.46      3     3.47      0.00
+tgp_samedomain         69.91    52.60  95.47   44.33  65.58     0.45  44.33      3     7.85      4.29
+pcl                    69.22    53.77  95.39   43.69  65.52     0.57  43.69      3     3.02      0.00
+erm                    68.86    53.57  95.73   43.45  65.40     0.19  43.45      3     1.37      0.00
+
+TGP pair diagnostics (mean over runs):
+                frac_positive_utility  spearman_utility_vs_hardness
+method                                                             
+l2rw                            0.571                         0.063
+tgp                             0.532                         0.008
+tgp_samedomain                  0.556                         0.052
+tgp_shuffled                    0.559                         0.060

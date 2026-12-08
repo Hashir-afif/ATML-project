@@ -1,0 +1,36 @@
+{
+ "erm": {},
+ "supcon": {
+  "lam": 0.25
+ },
+ "supcon_hard": {
+  "lam": 0.1,
+  "floor": 0.2,
+  "clip": 3.0
+ },
+ "pcl": {
+  "lam": 0.1
+ },
+ "tgp": {
+  "lam": 0.1,
+  "probe_size": 128,
+  "floor": 0.0,
+  "clip": 3.0
+ },
+ "l2rw": {
+  "lam": 0.25,
+  "probe_size": 128
+ },
+ "tgp_shuffled": {
+  "lam": 0.1,
+  "probe_size": 128,
+  "floor": 0.0,
+  "clip": 3.0
+ },
+ "tgp_samedomain": {
+  "lam": 0.1,
+  "probe_size": 128,
+  "floor": 0.0,
+  "clip": 3.0
+ }
+}

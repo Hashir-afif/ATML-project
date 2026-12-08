@@ -1,0 +1,19 @@
+metric: test_at_best_val  (accuracy %, std over seeds)
+                art_painting  cartoon  photo  sketch    avg  avg_std  worst  seeds  ms/step  ms score
+method                                                                                               
+erm                    84.28    76.83  95.51   80.25  84.22      NaN  76.83      1   118.96      0.00
+supcon_hard            85.21    78.07  95.09   77.81  84.04      NaN  77.81      1   129.97      0.00
+supcon                 83.35    77.52  95.57   78.75  83.80      NaN  77.52      1   125.28      0.00
+tgp                    81.40    75.47  95.75   79.46  83.02      NaN  75.47      1   196.99     68.45
+pcl                    80.96    77.01  95.93   77.20  82.77      NaN  77.01      1   117.81      0.00
+tgp_shuffled           82.62    76.62  95.33   76.41  82.74      NaN  76.41      1   192.06     67.43
+l2rw                   81.15    76.79  95.63   76.99  82.64      NaN  76.79      1   194.36     68.02
+tgp_samedomain         82.57    76.54  93.95   77.04  82.52      NaN  76.54      1   192.67     68.10
+
+TGP pair diagnostics (mean over runs):
+                frac_positive_utility  spearman_utility_vs_hardness
+method                                                             
+l2rw                            0.540                         0.204
+tgp                             0.498                         0.147
+tgp_samedomain                  0.537                         0.233
+tgp_shuffled                    0.518                         0.165

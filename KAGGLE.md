@@ -28,7 +28,7 @@ after Hashir confirms that file is final. **It is final as of 2026-12-08: start 
 | 1 | |
 | 2 | |
 | 3 | |
-| 4 | |
+| 4 | Haseeb Ullah Khan |
 
 ```python
 SHARD = 0            # <-- your number from the table, 0..4

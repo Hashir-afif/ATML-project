@@ -1,5 +1,5 @@
 .venv/
-data/raw/
+data/raw*/
 data/*.pt
 /results/
 *.log

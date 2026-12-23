@@ -9,20 +9,20 @@ and regenerable.
 
 ---
 
-## Current status (2026-12-08)
+## Current status (2026-12-24)
 
-**Short version:** the method (TGP) does not beat simpler baselines. In the frozen-backbone setting it
-loses to L2RW and SupCon-hard; in the fine-tuned setting (seed 0) it sits in the middle, below ERM,
-SupCon-hard and SupCon. The oracle study explains why. All hyperparameters are now final, every method
-had the same λ check, and the full seed-0 row is done.
+**Short version:** PACS is final (frozen and fine-tuned, 3 seeds each). TGP does not reliably beat simpler
+baselines. Frozen: it loses to L2RW and SupCon-hard. Fine-tuned: all 8 methods are within 0.9 points and
+statistically tied; TGP is 2nd behind ERM, and best on Sketch. The oracle study explains why the utility
+signal doesn't translate into a consistent gain.
 
 | Setting | Best method | TGP | Verdict |
 |---|---|---|---|
-| Frozen ResNet-18, 3 seeds | L2RW 66.6 / SupCon-hard 66.6 | 65.9 | TGP loses, and doesn't beat its shuffled ablation |
-| Fine-tuned ResNet-18, seed 0 only | ERM 84.2 / SupCon-hard 84.0 | 83.0 (4th of 8) | TGP loses; slightly above its ablations, within noise |
+| Frozen ResNet-18, 3 seeds | L2RW 66.6 / SupCon-hard 66.6 | 65.9 | TGP loses, doesn't beat its shuffled ablation |
+| Fine-tuned ResNet-18, 3 seeds | ERM 83.5 | 83.3 (2nd of 8) | All methods tied (no p < 0.3); TGP best on Sketch |
 
-**Next:** team runs seeds 1-2 on Kaggle (64 runs, ~3.5 h each, [KAGGLE.md](../KAGGLE.md)), then figures
-and write-up.
+**Now:** Office-Home (Run 9): shards 0-1 running locally, shards 2-4 open for the team on Kaggle.
+**Next:** oracle study on the fine-tuned backbone, pair gallery, theory section, report (due 28 Dec).
 
 ---
 
@@ -337,3 +337,46 @@ same-domain), but these gaps are smaller than the λ-selection noise above, so t
 reading anything into them.
 
 **Decision:** configs are final. The team runs seeds 1-2 on Kaggle (64 runs, [KAGGLE.md](../KAGGLE.md)).
+
+## Run 8: Fine-tuned grid complete, 3 seeds (2026-12-23 / 24)
+
+**Setup:** seeds 1-2 of the fine-tuned grid (64 runs) split into 5 shards: shard 0 (mbh2006, Kaggle),
+shard 2 (Hashir, Kaggle via the API), shards 3-4 (Haseeb, Kaggle), shard 1 (Hashir, locally overnight).
+Every returned zip was checked against its assigned run list and the agreed configs before merging
+(all exact matches, 0 failed runs). Combined with the local seed-0 row: 8 methods x 4 folds x 3 seeds =
+96 runs. Final table: [finetune_final_summary.md](results/finetune_final_summary.md).
+
+| Method | Art | Cartoon | Photo | Sketch | **Avg ± std** | Worst |
+|---|---|---|---|---|---|---|
+| erm | 83.33 | 78.17 | 95.83 | 76.75 | **83.52 ± 0.63** | 75.62 |
+| **tgp** | 82.98 | 76.08 | 95.81 | **78.14** | **83.25 ± 0.47** | 76.08 |
+| supcon_hard | 83.12 | 77.36 | 95.01 | 77.30 | 83.20 ± 1.31 | 76.86 |
+| supcon | 82.88 | 77.01 | 95.59 | 76.90 | 83.09 ± 0.61 | 76.49 |
+| pcl | 81.23 | 77.93 | 95.93 | 76.91 | 83.00 ± 0.21 | 76.84 |
+| l2rw | 82.05 | 77.49 | 95.35 | 77.08 | 82.99 ± 0.35 | 76.83 |
+| tgp_samedomain | 82.13 | 77.45 | 94.89 | 76.62 | 82.77 ± 0.38 | 76.45 |
+| tgp_shuffled | 82.86 | 77.26 | 95.97 | 74.57 | 82.66 ± 0.84 | 74.57 |
+
+Paired over 12 (fold, seed) pairs, TGP minus: ERM −0.27 (4 wins / 1 tie / 7 losses, Wilcoxon p = 0.41),
+SupCon-hard +0.05 (p = 1.00), SupCon +0.16 (p = 0.52), PCL +0.25 (p = 0.73), L2RW +0.26 (p = 0.57),
+same-domain +0.48 (p = 0.34), shuffled +0.59 (p = 0.68).
+
+**Result:** under fine-tuning, **all 8 methods are within 0.9 points and no difference is significant**.
+TGP is 2nd (behind ERM), which matches the DomainBed finding that well-tuned ERM is hard to beat. The one
+consistent difference is **Sketch**, the hardest domain: TGP is best of all methods there (78.1 vs ERM 76.8,
+shuffled 74.6), the reverse of the frozen-backbone result. Seed 0 alone had TGP 4th, so single-seed rankings
+were misleading.
+
+Frozen-backbone paired tests (same script, [frozen_final_table.md](results/frozen_final_table.md)): TGP vs
+L2RW −0.75 (4/12 wins, p = 0.18), vs SupCon-hard −0.70 (p = 0.52), vs shuffled −0.25 (p = 0.90).
+
+**Decision:** PACS is final. Add a second dataset (Office-Home) to test whether this holds beyond PACS
+(Run 9), plus the oracle study on the fine-tuned backbone and a pair gallery.
+
+## Run 9: Office-Home, fine-tuned ResNet-18 (in progress, started 2026-12-24)
+
+**Setup:** Office-Home (65 classes; Art, Clipart, Product, Real World; 15,588 images), same 80/20 split
+recipe and fine-tuning protocol as PACS, settings from `configs/finetune_configs.json` (not re-tuned).
+5 core methods (ERM, TGP, SupCon-hard, L2RW, TGP-shuffled) x 4 folds x 3 seeds = 60 runs, 12 per shard.
+Shards 0-1 run locally (Hashir); shards 2-4 on Kaggle ([KAGGLE.md](../KAGGLE.md)). Smoke test passed
+(60 steps on Clipart).

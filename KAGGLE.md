@@ -25,10 +25,10 @@ after Hashir confirms that file is final. **It is final as of 2026-12-08: start 
 | Shard | Person |
 |---|---|
 | 0 | mbh2006 (done) |
-| 1 | Hashir (running locally, night of Dec 23) |
+| 1 | Hashir (done, ran locally) |
 | 2 | Hashir Afif (done) |
-| 3 | Haseeb Ullah Khan |
-| 4 | Haseeb Ullah Khan |
+| 3 | Haseeb Ullah Khan (done) |
+| 4 | Haseeb Ullah Khan (done) |
 
 ```python
 SHARD = 0            # <-- your number from the table, 0..4
@@ -77,3 +77,40 @@ seed-1/2 shards sit side by side. Then:
 ```bash
 python scripts/aggregate.py --results results/finetune_resnet18
 ```
+
+---
+
+# Office-Home (second dataset): shards 2, 3, 4 needed
+
+**The PACS grid is complete** (96 runs; see `docs/results/finetune_final_summary.md`). We are adding
+**Office-Home** (65 classes; domains Art, Clipart, Product, Real World) to test whether the conclusions
+hold beyond PACS. Grid: 5 core methods (ERM, TGP, SupCon-hard, L2RW, TGP-shuffled) x 4 held-out domains
+x 3 seeds = **60 runs, 12 per shard**, ~4 h per shard on a T4. Same fine-tuning settings as PACS
+(`configs/finetune_configs.json`, not re-tuned).
+
+| Office-Home shard | Person |
+|---|---|
+| 0 | Hashir (running locally) |
+| 1 | Hashir (running locally) |
+| 2 | |
+| 3 | |
+| 4 | |
+
+Claim a shard by putting your name in the table (pull, edit, push). Same setup as above (GPU T4, Internet
+on, `GITHUB_TOKEN` secret), then one cell:
+
+```python
+SHARD = 2            # <-- 2, 3 or 4
+from kaggle_secrets import UserSecretsClient
+token = UserSecretsClient().get_secret("GITHUB_TOKEN")
+!git clone -q https://{token}@github.com/Hashir-afif/ATML-project.git repo
+%cd repo
+!pip install -q -r requirements.txt
+!python scripts/prepare_images.py --dataset officehome     # downloads Office-Home (~1.2 GB), ~5 min
+!python -m pytest tests -q
+!python -u scripts/finetune_sweep.py --dataset officehome --methods erm tgp supcon_hard l2rw tgp_shuffled --configs configs/finetune_configs.json --seeds 0 1 2 --shard $SHARD --num_shards 5
+!python scripts/zip_shard.py --dataset officehome --methods erm tgp supcon_hard l2rw tgp_shuffled --seeds 0 1 2 --shard $SHARD --name officehome_shard --out /kaggle/working/officehome_shard_$SHARD.zip
+```
+
+The last line refuses to write the zip if any run is missing. Return it exactly like the PACS shards:
+push `officehome_shard_<N>.zip` to **`docs/results/`** (git pull first, commit only your file).

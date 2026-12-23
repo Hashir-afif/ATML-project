@@ -26,7 +26,7 @@ after Hashir confirms that file is final. **It is final as of 2026-12-08: start 
 |---|---|
 | 0 | |
 | 1 | |
-| 2 | |
+| 2 | Hashir Afif |
 | 3 | |
 | 4 | Haseeb Ullah Khan |
 

@@ -1,0 +1,21 @@
+PACS fine-tuning | ResNet-18 | Shard 0 of 5 | 13 runs
+Source commit 82881ad | 5,000 steps per run | Accuracy in percent
+Test at best uses the first checkpoint with the highest source validation accuracy.
+
+Seed  Target        Method            Best step  Best val  Test at best  Final test
+   1  sketch        erm                    4500     96.20         73.50       73.81
+   1  sketch        supcon                 4000     97.11         75.49       75.44
+   1  cartoon       supcon_hard            4500     96.34         76.62       77.13
+   1  cartoon       tgp_samedomain         4000     96.34         78.24       78.28
+   1  art_painting  tgp_shuffled           4500     96.91         83.84       83.50
+   1  photo         tgp                    4500     95.62         96.23       96.17
+   1  photo         pcl                    3500     95.80         95.87       95.45
+   2  sketch        l2rw                   4500     95.96         77.58       77.88
+   2  cartoon       erm                    5000     96.40         79.22       79.22
+   2  cartoon       supcon                 3000     96.21         77.60       78.20
+   2  art_painting  supcon_hard            4500     96.28         83.98       83.69
+   2  art_painting  tgp_samedomain         5000     96.85         83.45       83.45
+   2  photo         tgp_shuffled           3000     95.98         96.29       95.87
+
+Extract finetune_shard_0.zip at the repository root to populate results/finetune_resnet18/.
+SHA-256  d04505191dd754b02d199b07eb79b544c5c7924eaefb9fc15f28dd9cca40fc48

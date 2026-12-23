@@ -7,3 +7,7 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .claude/
+
+# local-only (not for the repo)
+docs/SUPERVISOR_SUMMARY.md
+docs/figures/

@@ -19,8 +19,8 @@ from scipy.stats import wilcoxon
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
-DOMAINS = ["art_painting", "cartoon", "photo", "sketch"]
-SHORT = {"art_painting": "Art", "cartoon": "Cartoon", "photo": "Photo", "sketch": "Sketch"}
+SHORT = {"art_painting": "Art", "cartoon": "Cartoon", "photo": "Photo", "sketch": "Sketch",
+         "art": "Art", "clipart": "Clipart", "product": "Product", "real_world": "Real World"}
 
 
 def main():
@@ -38,6 +38,7 @@ def main():
             acc[(c["method"], c["target"], c["seed"])] = 100 * r["test_at_best_val"]
             ms.setdefault(c["method"], []).append(r["ms_per_step"])
     methods = sorted({k[0] for k in acc})
+    DOMAINS = sorted({k[1] for k in acc})
     missing = [(m, t, s) for m in methods for t in DOMAINS for s in args.seeds if (m, t, s) not in acc]
     if missing:
         sys.exit(f"{len(missing)} runs missing, not reporting averages:\n  " + "\n  ".join(map(str, missing)))

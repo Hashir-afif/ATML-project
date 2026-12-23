@@ -72,8 +72,9 @@ class ImageBank:
     def __init__(self, path, target, device):
         blob = torch.load(path)
         self.device = device
-        self.target = DOMAINS.index(target)
-        self.sources = [d for d in range(len(DOMAINS)) if d != self.target]
+        names = list(blob.get("domain_names", DOMAINS))
+        self.target = names.index(target)
+        self.sources = [d for d in range(len(names)) if d != self.target]
         self.images = blob["images"]  # CPU uint8
         if torch.cuda.is_available():
             self.images = self.images.pin_memory()

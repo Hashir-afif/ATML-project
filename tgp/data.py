@@ -1,8 +1,14 @@
 """Cached-feature PACS data with per-domain sampling and rotating domain roles."""
 import torch
 
-DOMAINS = ["art_painting", "cartoon", "photo", "sketch"]
-NUM_CLASSES = 7
+DATASETS = {
+    "pacs": {"hf": "flwrlabs/pacs", "classes": 7,
+             "domains": ["art_painting", "cartoon", "photo", "sketch"]},
+    "officehome": {"hf": "flwrlabs/office-home", "classes": 65,
+                   "domains": ["art", "clipart", "product", "real_world"]},
+}
+DOMAINS = DATASETS["pacs"]["domains"]
+NUM_CLASSES = DATASETS["pacs"]["classes"]
 
 
 class FeatureBank:

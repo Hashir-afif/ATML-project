@@ -26,7 +26,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from .data import DOMAINS, NUM_CLASSES, FeatureBank, roles
+from .data import DATASETS, DOMAINS, NUM_CLASSES, FeatureBank, roles
 from .losses import bounded_weights, pair_losses, pcl_loss, select_hard_pairs
 from .images import ImageBank
 from .model import AdapterNet, ResNetBackbone
@@ -40,13 +40,14 @@ TGP_METHODS = {"tgp", "tgp_shuffled", "tgp_samedomain", "l2rw"}  # methods that 
 def get_args(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--method", choices=METHODS, required=True)
-    ap.add_argument("--target", choices=DOMAINS, required=True)
+    ap.add_argument("--dataset", choices=list(DATASETS), default="pacs")
+    ap.add_argument("--target", choices=[d for v in DATASETS.values() for d in v["domains"]], required=True)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--features", default="data/pacs_resnet18_feats.pt")
     ap.add_argument("--backbone", choices=["cached", "resnet18", "resnet50"], default="cached",
                     help="cached = frozen ResNet-18 features; otherwise fine-tune this ResNet on images")
     ap.add_argument("--finetune", choices=["all", "layer4"], default="all")
-    ap.add_argument("--images", default="data/pacs_images.pt")
+    ap.add_argument("--images", default=None, help="default data/<dataset>_images.pt")
     ap.add_argument("--backbone_lr", type=float, default=5e-5, help="backbone learning rate (DomainBed default)")
     ap.add_argument("--out_dir", default="results")
     ap.add_argument("--tag", default="", help="optional suffix to separate hyperparameter sweeps")
@@ -99,9 +100,12 @@ def train(args):
 
     finetune = args.backbone != "cached"
     amp = finetune and str(dev).startswith("cuda")
+    ds = DATASETS[args.dataset]
+    assert args.target in ds["domains"], f"{args.target} is not a {args.dataset} domain"
+    assert finetune or args.dataset == "pacs", "cached features exist only for PACS"
     if finetune:
-        bank = ImageBank(args.images, args.target, dev)
-        model = AdapterNet(num_classes=NUM_CLASSES, dropout=args.dropout,
+        bank = ImageBank(args.images or f"data/{args.dataset}_images.pt", args.target, dev)
+        model = AdapterNet(num_classes=ds["classes"], dropout=args.dropout,
                            backbone=ResNetBackbone(args.backbone, args.finetune)).to(dev)
         bb = [p for p in model.backbone.parameters() if p.requires_grad]
         heads = [p for n, p in model.named_parameters() if not n.startswith("backbone.")]

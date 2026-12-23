@@ -24,9 +24,9 @@ after Hashir confirms that file is final. **It is final as of 2026-12-08: start 
 
 | Shard | Person |
 |---|---|
-| 0 | |
-| 1 | |
-| 2 | Hashir Afif |
+| 0 | mbh2006 (done) |
+| 1 | Hashir (running locally, night of Dec 23) |
+| 2 | Hashir Afif (done) |
 | 3 | Haseeb Ullah Khan |
 | 4 | Haseeb Ullah Khan |
 

@@ -44,8 +44,23 @@ token = UserSecretsClient().get_secret("GITHUB_TOKEN")
 !zip -qr /kaggle/working/finetune_shard_$SHARD.zip results/
 ```
 
-When it finishes, download `finetune_shard_<n>.zip` from the notebook's **Output** tab and send it to
-Hashir (or upload it to the shared drive).
+## Returning your results (push to GitHub)
+
+When it finishes, download `finetune_shard_<N>.zip` from the notebook's **Output** tab and push it to
+**`docs/results/`** (same as shard 0):
+
+```bash
+git pull                                              # others push to main too
+cp ~/Downloads/finetune_shard_<N>.zip docs/results/   # the zip exactly as Kaggle made it
+git add docs/results/finetune_shard_<N>.zip           # optionally also finetune_shard_<N>_summary.txt
+git commit -m "Add fine-tuning shard <N> results"
+git push
+```
+
+- The zip must contain `results/finetune_resnet18/<method>/<target>/seed<k>/result.json` paths
+  (that's what the notebook cell produces). Check it has 12-13 `result.json` files.
+- **Don't push the top-level `results/` folder** (it's gitignored on purpose); the zip is the hand-off.
+- Only commit your own files.
 
 **If the session dies** (Kaggle stops sessions after 12 h, or if you close the tab on an interactive
 session): re-run the cell. Runs are skipped only if their `result.json` exists in this session, so to
@@ -55,7 +70,7 @@ background without keeping the browser open.
 
 ## Merging (Hashir, locally)
 
-Unzip every `finetune_shard_*.zip` into the repo's `results/` folder. Run paths never collide
+Extract every `docs/results/finetune_shard_*.zip` at the repo root (it unpacks into `results/`). Run paths never collide
 (`results/finetune_resnet18/<method>/<target>/seed<k>/`), so the local seed-0 runs and everyone's
 seed-1/2 shards sit side by side. Then:
 

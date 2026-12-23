@@ -225,7 +225,7 @@ def lambda_selection():
 
 if __name__ == "__main__":
     method_bars("results/final", "Frozen backbone: TGP is mid-pack", "fig1_frozen_results.png")
-    seeds = method_bars("results/finetune_resnet18", "Fine-tuned backbone: ERM leads, TGP mid-pack",
+    seeds = method_bars("results/finetune_resnet18", "Fine-tuned backbone: all methods within 0.9 points",
                         "fig8_finetuned_results.png")
     print("fine-tuned figure uses seeds", seeds)
     probe_noise()

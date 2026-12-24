@@ -129,11 +129,11 @@ Shards: 20 / 19 / 19 / 19 / 19 runs, ~4.5 h each on a T4.
 
 | Corrected shard | Person |
 |---|---|
-| 0 | Hashir (Kaggle, started 24 Dec) |
-| 1 | Hashir (Kaggle, started 24 Dec) |
-| 2 | Hyder (Kaggle, running) |
-| 3 | Hyder (Kaggle, running) |
-| 4 | Bilal (Kaggle) |
+| 0 | Hashir (Kaggle) - done, verified |
+| 1 | Hashir (Kaggle) - done, verified |
+| 2 | Hashir (Kaggle) - done, verified, used; Hyder also ran it - identical (19/19) |
+| 3 | Hyder (Kaggle, running); duplicate copy also running on Hashir's account |
+| 4 | Bilal (Kaggle) - done, verified |
 
 Claim a shard (pull, edit this table, push). Same Kaggle setup as above (GPU T4, Internet on, `GITHUB_TOKEN`).
 One cell:

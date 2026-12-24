@@ -131,8 +131,8 @@ Shards: 20 / 19 / 19 / 19 / 19 runs, ~4.5 h each on a T4.
 |---|---|
 | 0 | Hashir (Kaggle, started 24 Dec) |
 | 1 | Hashir (Kaggle, started 24 Dec) |
-| 2 | |
-| 3 | |
+| 2 | Hyder (Kaggle, in progress) |
+| 3 | Hyder (Kaggle, in progress) |
 | 4 | Bilal (Kaggle) |
 
 Claim a shard (pull, edit this table, push). Same Kaggle setup as above (GPU T4, Internet on, `GITHUB_TOKEN`).

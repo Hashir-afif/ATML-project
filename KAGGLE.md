@@ -90,8 +90,8 @@ x 3 seeds = **60 runs, 12 per shard**, ~4 h per shard on a T4. Same fine-tuning 
 
 | Office-Home shard | Person |
 |---|---|
-| 0 | Hashir (running locally) |
-| 1 | Hashir (running locally) |
+| 0 | Hashir (done: ERM) |
+| 1 | Hashir (done: TGP) |
 | 2 | |
 | 3 | |
 | 4 | |

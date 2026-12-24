@@ -1,0 +1,115 @@
+{
+ "config": {
+  "method": "l2rw",
+  "target": "cartoon",
+  "seed": 1,
+  "features": "data/pacs_resnet18_feats.pt",
+  "backbone": "resnet18",
+  "finetune": "all",
+  "images": "data/pacs_images.pt",
+  "backbone_lr": 5e-05,
+  "out_dir": "/kaggle/working/results/finetune_resnet18",
+  "tag": "",
+  "steps": 5000,
+  "batch_per_domain": 32,
+  "lr": 0.001,
+  "weight_decay": 0.0001,
+  "dropout": 0.0,
+  "lam": 0.25,
+  "tau": 0.1,
+  "max_pairs": 64,
+  "pair_mode": "hard",
+  "floor": 0.2,
+  "clip": 3.0,
+  "score_every": 1,
+  "probe_size": 128,
+  "eval_every": 500,
+  "diag_every": 50,
+  "device": "cuda"
+ },
+ "best_val": 0.961412688031393,
+ "test_at_best_val": 0.7892491467576792,
+ "best_step": 5000,
+ "final_val": 0.961412688031393,
+ "final_test": 0.7892491467576792,
+ "ms_per_step": 238.82857581980107,
+ "ms_scoring_per_scored_step": 84.48744010339787,
+ "history": [
+  {
+   "step": 500,
+   "val": 0.9215173315892741,
+   "test": 0.6945392491467577,
+   "loss_cls": 0.15389102697372437,
+   "loss_con": 3.020204782485962
+  },
+  {
+   "step": 1000,
+   "val": 0.9313276651406148,
+   "test": 0.7128839590443686,
+   "loss_cls": 0.12392344325780869,
+   "loss_con": 3.3059802055358887
+  },
+  {
+   "step": 1500,
+   "val": 0.9287115761935906,
+   "test": 0.7073378839590444,
+   "loss_cls": 0.12097007036209106,
+   "loss_con": 5.743591785430908
+  },
+  {
+   "step": 2000,
+   "val": 0.9404839764551994,
+   "test": 0.7312286689419796,
+   "loss_cls": 0.009193245321512222,
+   "loss_con": 2.699375629425049
+  },
+  {
+   "step": 2500,
+   "val": 0.933943754087639,
+   "test": 0.7478668941979523,
+   "loss_cls": 0.014260485768318176,
+   "loss_con": 2.9006495475769043
+  },
+  {
+   "step": 3000,
+   "val": 0.9574885546108568,
+   "test": 0.7713310580204779,
+   "loss_cls": 0.08878946304321289,
+   "loss_con": 3.8378725051879883
+  },
+  {
+   "step": 3500,
+   "val": 0.9555264879005886,
+   "test": 0.7896757679180887,
+   "loss_cls": 0.0027494914829730988,
+   "loss_con": 2.549325942993164
+  },
+  {
+   "step": 4000,
+   "val": 0.9587965990843689,
+   "test": 0.7555460750853242,
+   "loss_cls": 0.002243109280243516,
+   "loss_con": 2.258826732635498
+  },
+  {
+   "step": 4500,
+   "val": 0.9587965990843689,
+   "test": 0.7977815699658704,
+   "loss_cls": 0.0015159427421167493,
+   "loss_con": 1.950334072113037
+  },
+  {
+   "step": 5000,
+   "val": 0.961412688031393,
+   "test": 0.7892491467576792,
+   "loss_cls": 0.0011520875850692391,
+   "loss_con": 2.526162624359131
+  }
+ ],
+ "diag_summary": {
+  "n_pairs": 6400,
+  "frac_positive_utility": 0.50296875,
+  "spearman_utility_vs_hardness": 0.1486737206921251,
+  "weight_max_mean": 28.93888282775879
+ }
+}

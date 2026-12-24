@@ -1,0 +1,109 @@
+{
+ "config": {
+  "method": "erm",
+  "target": "photo",
+  "seed": 2,
+  "features": "data/pacs_resnet18_feats.pt",
+  "backbone": "resnet18",
+  "finetune": "all",
+  "images": "data/pacs_images.pt",
+  "backbone_lr": 5e-05,
+  "out_dir": "/kaggle/working/results/finetune_resnet18",
+  "tag": "",
+  "steps": 5000,
+  "batch_per_domain": 32,
+  "lr": 0.001,
+  "weight_decay": 0.0001,
+  "dropout": 0.0,
+  "lam": 0.5,
+  "tau": 0.1,
+  "max_pairs": 64,
+  "pair_mode": "hard",
+  "floor": 0.2,
+  "clip": 3.0,
+  "score_every": 1,
+  "probe_size": 0,
+  "eval_every": 500,
+  "diag_every": 50,
+  "device": "cuda"
+ },
+ "best_val": 0.9591591591591592,
+ "test_at_best_val": 0.9562874251497006,
+ "best_step": 4500,
+ "final_val": 0.9591591591591592,
+ "final_test": 0.9562874251497006,
+ "ms_per_step": 150.76242616040727,
+ "ms_scoring_per_scored_step": 0.0,
+ "history": [
+  {
+   "step": 500,
+   "val": 0.9315315315315316,
+   "test": 0.9556886227544911,
+   "loss_cls": 0.07577314227819443,
+   "loss_con": 0.0
+  },
+  {
+   "step": 1000,
+   "val": 0.9417417417417417,
+   "test": 0.9491017964071856,
+   "loss_cls": 0.001568131148815155,
+   "loss_con": 0.0
+  },
+  {
+   "step": 1500,
+   "val": 0.9351351351351351,
+   "test": 0.9407185628742515,
+   "loss_cls": 0.0076637715101242065,
+   "loss_con": 0.0
+  },
+  {
+   "step": 2000,
+   "val": 0.9453453453453453,
+   "test": 0.9544910179640719,
+   "loss_cls": 0.025345278903841972,
+   "loss_con": 0.0
+  },
+  {
+   "step": 2500,
+   "val": 0.948948948948949,
+   "test": 0.9508982035928144,
+   "loss_cls": 0.00553971016779542,
+   "loss_con": 0.0
+  },
+  {
+   "step": 3000,
+   "val": 0.9453453453453453,
+   "test": 0.9502994011976048,
+   "loss_cls": 0.019137529656291008,
+   "loss_con": 0.0
+  },
+  {
+   "step": 3500,
+   "val": 0.9579579579579579,
+   "test": 0.9544910179640719,
+   "loss_cls": 3.690722587634809e-05,
+   "loss_con": 0.0
+  },
+  {
+   "step": 4000,
+   "val": 0.9555555555555556,
+   "test": 0.9520958083832335,
+   "loss_cls": 4.423127029440366e-05,
+   "loss_con": 0.0
+  },
+  {
+   "step": 4500,
+   "val": 0.9591591591591592,
+   "test": 0.9562874251497006,
+   "loss_cls": 9.972104635380674e-06,
+   "loss_con": 0.0
+  },
+  {
+   "step": 5000,
+   "val": 0.9591591591591592,
+   "test": 0.9562874251497006,
+   "loss_cls": 1.1099505172751378e-05,
+   "loss_con": 0.0
+  }
+ ]
+}

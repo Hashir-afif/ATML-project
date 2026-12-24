@@ -1,0 +1,115 @@
+{
+ "config": {
+  "method": "tgp_samedomain",
+  "target": "photo",
+  "seed": 1,
+  "features": "data/pacs_resnet18_feats.pt",
+  "backbone": "resnet18",
+  "finetune": "all",
+  "images": "data/pacs_images.pt",
+  "backbone_lr": 5e-05,
+  "out_dir": "/kaggle/working/results/finetune_resnet18",
+  "tag": "",
+  "steps": 5000,
+  "batch_per_domain": 32,
+  "lr": 0.001,
+  "weight_decay": 0.0001,
+  "dropout": 0.0,
+  "lam": 0.1,
+  "tau": 0.1,
+  "max_pairs": 64,
+  "pair_mode": "hard",
+  "floor": 0.0,
+  "clip": 3.0,
+  "score_every": 1,
+  "probe_size": 128,
+  "eval_every": 500,
+  "diag_every": 50,
+  "device": "cuda"
+ },
+ "best_val": 0.9513513513513514,
+ "test_at_best_val": 0.9526946107784431,
+ "best_step": 5000,
+ "final_val": 0.9513513513513514,
+ "final_test": 0.9526946107784431,
+ "ms_per_step": 239.49725906520197,
+ "ms_scoring_per_scored_step": 84.66394344879645,
+ "history": [
+  {
+   "step": 500,
+   "val": 0.9273273273273274,
+   "test": 0.9550898203592815,
+   "loss_cls": 0.036452822387218475,
+   "loss_con": 2.829211950302124
+  },
+  {
+   "step": 1000,
+   "val": 0.9327327327327327,
+   "test": 0.9508982035928144,
+   "loss_cls": 0.04907095059752464,
+   "loss_con": 3.2696831226348877
+  },
+  {
+   "step": 1500,
+   "val": 0.9417417417417417,
+   "test": 0.9437125748502994,
+   "loss_cls": 0.00516491336748004,
+   "loss_con": 2.3610968589782715
+  },
+  {
+   "step": 2000,
+   "val": 0.9411411411411411,
+   "test": 0.9574850299401197,
+   "loss_cls": 0.056417692452669144,
+   "loss_con": 3.2257080078125
+  },
+  {
+   "step": 2500,
+   "val": 0.9459459459459459,
+   "test": 0.9467065868263473,
+   "loss_cls": 0.039339009672403336,
+   "loss_con": 4.633967876434326
+  },
+  {
+   "step": 3000,
+   "val": 0.9453453453453453,
+   "test": 0.9449101796407186,
+   "loss_cls": 0.005709686782211065,
+   "loss_con": 2.9334306716918945
+  },
+  {
+   "step": 3500,
+   "val": 0.9495495495495495,
+   "test": 0.9526946107784431,
+   "loss_cls": 0.0005208983202464879,
+   "loss_con": 2.1317639350891113
+  },
+  {
+   "step": 4000,
+   "val": 0.9501501501501501,
+   "test": 0.9520958083832335,
+   "loss_cls": 0.00028801002190448344,
+   "loss_con": 2.2460453510284424
+  },
+  {
+   "step": 4500,
+   "val": 0.9501501501501501,
+   "test": 0.9508982035928144,
+   "loss_cls": 0.0007734561222605407,
+   "loss_con": 2.9178619384765625
+  },
+  {
+   "step": 5000,
+   "val": 0.9513513513513514,
+   "test": 0.9526946107784431,
+   "loss_cls": 8.226468344219029e-05,
+   "loss_con": 2.100835084915161
+  }
+ ],
+ "diag_summary": {
+  "n_pairs": 6400,
+  "frac_positive_utility": 0.55359375,
+  "spearman_utility_vs_hardness": 0.23045966309925747,
+  "weight_max_mean": 25.29681968688965
+ }
+}

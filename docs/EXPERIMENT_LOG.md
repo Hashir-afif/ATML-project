@@ -440,3 +440,29 @@ the normal model's training is identical with or without EMA. The corrected fine
 96 in total), decided **before any corrected result existed**: plain TGP in the corrected grid still has problems
 5-6, and the gated pair is needed to tell "better pairs" from "less alignment". The gated runs are appended after
 the 72 core runs, so each shard finishes the core comparison first.
+
+## 2026-12-24 (evening): corrected frozen steps C, E, F; cross-hardware reproducibility
+
+**Step C (oracle study, probe held out, fixed sampling; [results/oracle_fixed/all]):** 12 runs, 6 checkpoints.
+Rank correlation with target utility: mixed all-source probe 0.26, TGP probe (all of C) 0.22, same-domain 0.21,
+TGP 128-image probe 0.18, hardness 0.01. The signal still **fades to ~0 by step 3000** (TGP 0.43 -> 0.02). The
+share of hard pairs that help the target is 0.53, falling to 0.48 late. "Same pairs, probe from each source
+domain": no clean similarity pattern (Art target: Sketch probe 0.49 > Photo 0.43; Sketch target: Photo 0.36).
+
+**Step E (lambda tuning on source val, 192 runs):** chosen lambda = 0.03 for SupCon, SupCon-hard, L2RW, TGP and
+gated TGP, 0.1 for PCL. Source val falls as lambda grows, and **0.03 is the edge of the grid** (not extended, to
+avoid changing settings after seeing results).
+
+**Step F (headroom: can any pair weighting help?, 160 runs, tested on half the target):** a perfect oracle signal
+gives 65.07, plain SupCon 65.50, ERM 65.38, TGP 64.77; accuracy is flat across signal quality (noise 64.87 ...
+perfect 65.07). All intervals vs TGP include 0; seed std ~1 point. **Main finding: pair weighting has no headroom
+in this (frozen) setting.**
+
+**Cross-hardware reproducibility (original implementation):** Hyder re-ran original fine-tuned shard 1 on Kaggle
+(T4); our copy ran on the laptop (RTX 4060). Same code, seeds and settings, yet **0 of 13 runs match**: mean
+|difference| 1.87 points, max 6.6 (often a different checkpoint is selected). Fine-tuning is not bit-reproducible
+across GPUs, so single-run noise (~+-2 points) exceeds every fine-tuned method gap (0.9 points). The original table
+keeps our copy; Hyder's is kept for this comparison only (`docs/results/shard1/` on main).
+
+**Corrected fine-tuned grid:** shards 0, 1, 2 (Hashir, Kaggle) and 4 (Bilal) verified: 77/96 runs. Shard 3 running.
+Note: one step-G run (113) has an invalid `ms_per_step` (the laptop slept ~1.5 h mid-run); its accuracy is unaffected.

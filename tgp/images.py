@@ -87,8 +87,8 @@ class ImageBank:
     def _fetch(self, idx):
         return self.images[idx.cpu()].to(self.device, non_blocking=True)
 
-    def sample(self, domain, n, gen, exclude=None):
-        pool = self.train_idx[domain]
+    def sample(self, domain, n, gen, exclude=None, pool=None):
+        pool = self.train_idx[domain] if pool is None else pool
         if exclude is not None:
             pool = pool[~torch.isin(pool, exclude)]
         idx = pool[torch.randint(len(pool), (n,), generator=gen, device=self.device)]

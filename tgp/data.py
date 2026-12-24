@@ -29,9 +29,9 @@ class FeatureBank:
         self.val_idx = torch.where(torch.isin(domains, torch.tensor(self.sources)) & is_val)[0].to(device)
         self.test_idx = torch.where(domains == self.target)[0].to(device)
 
-    def sample(self, domain, n, gen, exclude=None):
+    def sample(self, domain, n, gen, exclude=None, pool=None):
         """Random training batch of `n` items from `domain`, each with a random augmented view."""
-        pool = self.train_idx[domain]
+        pool = self.train_idx[domain] if pool is None else pool
         if exclude is not None:
             pool = pool[~torch.isin(pool, exclude)]
         idx = pool[torch.randint(len(pool), (n,), generator=gen, device=self.device)]
@@ -41,6 +41,21 @@ class FeatureBank:
     def eval_set(self, which):
         idx = self.val_idx if which == "val" else self.test_idx
         return self.clean[idx], self.labels[idx]
+
+
+def reserve_probe_images(bank, frac, seed=12345):
+    """Move `frac` of each source domain's training images into a probe-only pool.
+
+    The split ignores the run seed, so every method and seed trains on the same reduced set.
+    Works for FeatureBank and ImageBank. Returns {domain: indices}.
+    """
+    probe_idx = {}
+    for d, idx in bank.train_idx.items():
+        g = torch.Generator().manual_seed(seed + d)
+        perm = torch.randperm(len(idx), generator=g).to(idx.device)
+        k = int(round(frac * len(idx)))
+        probe_idx[d], bank.train_idx[d] = idx[perm[:k]], idx[perm[k:]]
+    return probe_idx
 
 
 def roles(step, sources):

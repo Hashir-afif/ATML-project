@@ -380,3 +380,58 @@ recipe and fine-tuning protocol as PACS, settings from `configs/finetune_configs
 5 core methods (ERM, TGP, SupCon-hard, L2RW, TGP-shuffled) x 4 folds x 3 seeds = 60 runs, 12 per shard.
 Shards 0-1 run locally (Hashir); shards 2-4 on Kaggle ([KAGGLE.md](../KAGGLE.md)). Smoke test passed
 (60 steps on Clipart).
+
+## 2026-12-24: Code review, corrected pipeline (branch `probe-and-loss-fixes`)
+
+A code review found six problems in the pipeline used for Runs 1-9 (details:
+[CLAUDE_CODE_INSTRUCTIONS.md](../CLAUDE_CODE_INSTRUCTIONS.md) on the fixes branch). We checked each against the
+code and real results; **all six are confirmed**:
+
+| # | Problem | How confirmed |
+|---|---|---|
+| 1 | The probe is not held out: probe images come from the source training split | code: probe sampled from `train_idx` |
+| 2 | SupCon denominator repels same-class images | step A: 54-87% of the push-away force lands on same-class images late in training |
+| 3 | Probe draws / weight shuffles use the batch generator, so methods see different batches | code |
+| 4 | Same-domain probe never uses the last source domain | code (`roles()`) |
+| 5 | Weights are rescaled after clipping; at floor 0 one pair can get weight 64 | real runs: fine-tuned TGP/L2RW max weight = 64.0 |
+| 6 | No positive utility -> full uniform alignment | code |
+
+**Superseded statements** in earlier entries: "the probe is a held-out source domain" (it was not, problem 1);
+"all methods see identical batches" (false for TGP, its ablations and L2RW, problem 3; adds noise, not bias);
+the same-domain comparisons (unbalanced, problem 4; use step B instead); "bounded weights" at floor 0 (problem 5).
+Runs 1-9 remain valid as results of the **original implementation** and are reported as such; corrected runs go
+to `results/fixes/`, `results/oracle_fixed/`, `results/oracle_finetuned/` and are never mixed with them.
+
+**Install checks:** the fixes are off by default; all 7 tests pass; with defaults the corrected code reproduces
+a finished frozen TGP run exactly (43.83% -> 43.83%, whole training curve within 6e-8). Office-Home support
+(our later change, missing from the review's zip) was merged back by hand.
+
+**Step A (diagnostics, [stepA_diagnostics.txt](results/fixes/stepA_diagnostics.txt)):** selected checkpoints are
+late (best_step/steps 0.75-1.0), so fading of the signal *can* explain the accuracy results; max weight far above
+the intended 3 (up to 64); same-class share of repulsion 0.14-0.17 at the start, 0.54-0.87 at the end.
+
+**Step B (is the signal about transfer?, [stepB_unseen_domain.txt](results/fixes/stepB_unseen_domain.txt)):** 36
+runs, the probe domain never trained on.
+
+| step | unseen_domain | unseen_same | trained_same | hardness |
+|---|---|---|---|---|
+| 100 | 0.395 | 0.326 | 0.300 | 0.046 |
+| 500 | 0.271 | 0.119 | 0.088 | 0.007 |
+| 1000 | 0.202 | 0.214 | 0.198 | 0.081 |
+| 1500 | 0.197 | 0.127 | 0.089 | 0.013 |
+| 2000 | 0.210 | 0.090 | 0.030 | -0.003 |
+| 3000 | 0.183 | 0.068 | 0.044 | -0.022 |
+
+On average an unseen-domain probe predicts target usefulness better than a same-domain probe (+0.07 to +0.15),
+and it does not fade to zero. But the advantage is **not consistent** (positive in only 53-58% of runs) and comes
+mostly from Photo as target (late training 0.49 vs 0.12; Sketch 0.10 vs 0.04; Art 0.15 vs 0.16; Cartoon 0.04 vs
+0.06). Probing training images hid a small amount of signal (unseen_same - trained_same = +0.02 to +0.06 late).
+This **revises** the earlier "not transfer-specific" conclusion to "transfer-specific for some domain pairs".
+
+**Fine-tuning additions (before the corrected Kaggle runs):** `--ema_decay` (EMA of the weights, evaluated
+alongside the normal model; decay 0.999 fixed in advance) and `--save_model` (final model + EMA, fp16). Verified:
+the normal model's training is identical with or without EMA. The corrected fine-tune stage was matched to
+`finetune_sweep.py` (eval every 500 instead of 250, diagnostics every 50).
+
+**Next:** steps C-I on the laptop (`run_fixes_night.bat`); corrected fine-tuned comparison (72 runs) on Kaggle
+([KAGGLE.md](../KAGGLE.md)).

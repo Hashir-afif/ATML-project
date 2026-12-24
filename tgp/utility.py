@@ -33,14 +33,14 @@ def probe_gradient(model, x_probe, y_probe):
     return {k: g.detach() for k, g in zip(params, grads)}
 
 
-def pair_utilities(model, x_pool, pairs, g_probe, tau):
+def pair_utilities(model, x_pool, pairs, g_probe, tau, y=None):
     """u_p = <grad l_p, g_probe> for every pair p, via one forward-mode JVP. Returns [P] (detached)."""
     primals = {k: v.detach() for k, v in adapter_params(model).items()}
 
     def losses_fn(p):
         h = functional_call(model.adapter, p, (x_pool,))
         z = F.normalize(model.proj(h), dim=1)
-        return pair_losses(z, pairs, tau)
+        return pair_losses(z, pairs, tau, y)
 
     was_training = model.training
     model.eval()  # deterministic forward (matters only if the adapter uses dropout)
@@ -50,12 +50,12 @@ def pair_utilities(model, x_pool, pairs, g_probe, tau):
     return u.detach()
 
 
-def pair_utilities_explicit(model, x_pool, pairs, g_probe, tau):
+def pair_utilities_explicit(model, x_pool, pairs, g_probe, tau, y=None):
     """Reference implementation: one backward per pair. Slow; used for testing only."""
     params = adapter_params(model)
     h = model.adapter(x_pool)
     z = F.normalize(model.proj(h), dim=1)
-    losses = pair_losses(z, pairs, tau)
+    losses = pair_losses(z, pairs, tau, y)
     out = []
     for p in range(len(pairs)):
         grads = torch.autograd.grad(losses[p], list(params.values()), retain_graph=True)

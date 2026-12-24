@@ -114,3 +114,50 @@ token = UserSecretsClient().get_secret("GITHUB_TOKEN")
 
 The last line refuses to write the zip if any run is missing. Return it exactly like the PACS shards:
 push `officehome_shard_<N>.zip` to **`docs/results/`** (git pull first, commit only your file).
+
+---
+
+# CORRECTED fine-tuned comparison (code-review fixes): 72 runs, 5 shards  <-- current priority
+
+A code review found six problems in the original pipeline (see `docs/EXPERIMENT_LOG.md`, 2026-12-24). The fixed
+code is on the **`probe-and-loss-fixes` branch**. This grid reruns the fine-tuned PACS comparison with the fixes on
+(held-out probe images, same batches for every method, corrected SupCon denominator) plus an EMA of the weights and
+a saved final model per run. 6 methods (ERM, SupCon, SupCon-hard, L2RW, TGP, TGP-shuffled) x 4 domains x 3 seeds.
+Lambdas are the ones already chosen for fine-tuning. Shards: 15 / 15 / 14 / 14 / 14 runs, ~3.4 h each on a T4.
+
+| Corrected shard | Person |
+|---|---|
+| 0 | |
+| 1 | |
+| 2 | |
+| 3 | |
+| 4 | |
+
+Claim a shard (pull, edit this table, push). Same Kaggle setup as above (GPU T4, Internet on, `GITHUB_TOKEN`).
+One cell:
+
+```python
+SHARD = 0            # <-- 0..4
+from kaggle_secrets import UserSecretsClient
+token = UserSecretsClient().get_secret("GITHUB_TOKEN")
+!git clone -q -b probe-and-loss-fixes https://{token}@github.com/Hashir-afif/ATML-project.git repo
+%cd repo
+!pip install -q -r requirements.txt
+!python scripts/prepare_images.py                 # PACS, ~2 min
+!python -m pytest tests -q                        # must say 7 passed
+!python -u scripts/run_fixes.py finetune --shard {SHARD}/5
+import zipfile, glob, os
+res = [p for p in glob.glob("results/fixes/finetune/**/*", recursive=True) if os.path.isfile(p)]
+with zipfile.ZipFile(f"/kaggle/working/fixes_finetune_shard_{SHARD}.zip", "w", zipfile.ZIP_DEFLATED) as z:
+    for p in res:
+        if not p.endswith("model.pt"): z.write(p)
+with zipfile.ZipFile(f"/kaggle/working/fixes_models_shard_{SHARD}.zip", "w") as z:
+    for p in res:
+        if p.endswith("model.pt"): z.write(p)
+print(sum(p.endswith("result.json") for p in res), "runs finished")   # should be 15 or 14
+```
+
+**Return:** push only `fixes_finetune_shard_<N>.zip` (small) to `docs/results/fixes/` **on the
+`probe-and-loss-fixes` branch** (`git checkout probe-and-loss-fixes; git pull; ...`). Leave
+`fixes_models_shard_<N>.zip` (~700 MB) in the notebook's Output; Hashir downloads it only if needed.
+If a session dies, re-run the cell: finished runs are skipped only if their files are restored first.

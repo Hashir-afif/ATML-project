@@ -1,6 +1,7 @@
 """Train one (method, target domain, seed) run on cached PACS features.
 
-Methods (all see identical batches: B samples from each of the three source domains per step):
+Methods (B samples from each of the three source domains per step; batches are identical across methods only
+with --fix_sampling):
   erm             cross-entropy only
   supcon          + uniform-weighted SupCon on hard cross-domain positive pairs
   supcon_hard     + hardness-weighted (1 - cosine sim) SupCon on the same pairs
@@ -10,6 +11,7 @@ Methods (all see identical batches: B samples from each of the three source doma
   tgp_samedomain  ablation: probe batch drawn from pair domain A (disjoint samples) instead of C
   l2rw            baseline: pair-level Learning to Reweight (Ren et al. 2018) -- probe is a mixed batch
                   from all three source domains (no cross-domain transfer), weights relu(u) / mean, no floor/clip
+  oracle          ANALYSIS ONLY: TGP with the probe taken from half of the target domain (needs --oracle_split)
 
 Each step the source roles rotate: domains (A, B) supply cross-domain pairs and C is the probe.
 The probe is part of source *training* data; selection uses only the source val split.
@@ -18,6 +20,7 @@ Example:
     python -m tgp.train --method tgp --target sketch --seed 0
 """
 import argparse
+import copy
 import json
 import os
 import time
@@ -26,15 +29,15 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from .data import DATASETS, DOMAINS, NUM_CLASSES, FeatureBank, roles
-from .losses import bounded_weights, pair_losses, pcl_loss, select_hard_pairs
+from .data import DATASETS, DOMAINS, NUM_CLASSES, FeatureBank, reserve_probe_images, roles
+from .losses import bounded_weights, corrupt_pairs, gated_weights, pair_losses, pcl_loss, select_hard_pairs
 from .images import ImageBank
 from .model import AdapterNet, ResNetBackbone
 from .utility import pair_utilities, probe_gradient
 
-METHODS = ["erm", "supcon", "supcon_hard", "pcl", "tgp", "tgp_shuffled", "tgp_samedomain", "l2rw"]
-PAIR_METHODS = {"supcon", "supcon_hard", "tgp", "tgp_shuffled", "tgp_samedomain", "l2rw"}
-TGP_METHODS = {"tgp", "tgp_shuffled", "tgp_samedomain", "l2rw"}  # methods that score pairs by utility
+METHODS = ["erm", "supcon", "supcon_hard", "pcl", "tgp", "tgp_shuffled", "tgp_samedomain", "l2rw", "oracle"]
+PAIR_METHODS = {"supcon", "supcon_hard", "tgp", "tgp_shuffled", "tgp_samedomain", "l2rw", "oracle"}
+TGP_METHODS = {"tgp", "tgp_shuffled", "tgp_samedomain", "l2rw", "oracle"}  # methods that score pairs by utility
 
 
 def get_args(argv=None):
@@ -65,8 +68,26 @@ def get_args(argv=None):
     ap.add_argument("--score_every", type=int, default=1, help="score pairs every k steps (uniform otherwise)")
     ap.add_argument("--probe_size", type=int, default=0,
                     help="probe batch size for utility scoring; 0 = reuse the domain-C training batch")
+    # Fixes below are off by default, so old commands reproduce old results.
+    ap.add_argument("--fix_sampling", action="store_true",
+                    help="same batches for every method, probe never overlaps the batch, balanced same-domain probe")
+    ap.add_argument("--probe_holdout", type=float, default=0.0,
+                    help="fraction of source training images reserved for probes; use the same value for ALL methods")
+    ap.add_argument("--denominator", choices=["all", "neg"], default="all",
+                    help="neg = do not repel same-class samples in the SupCon denominator (not used by PCL)")
+    ap.add_argument("--gate", action="store_true", help="TGP: let total contrastive weight follow the utilities")
+    ap.add_argument("--oracle_split", action="store_true",
+                    help="ANALYSIS ONLY: hide half the target domain for the oracle and test on the other half")
+    ap.add_argument("--oracle_mix", type=float, default=1.0,
+                    help="oracle signal quality: 1 = true target utility, 0 = pure noise")
+    ap.add_argument("--corrupt", type=float, default=0.0,
+                    help="fraction of positive pairs whose partner is swapped for a wrong-class image")
     ap.add_argument("--eval_every", type=int, default=100)
     ap.add_argument("--diag_every", type=int, default=10, help="store pair diagnostics every k steps")
+    ap.add_argument("--ema_decay", type=float, default=0.0,
+                    help="also evaluate an exponential moving average of the weights (e.g. 0.999); 0 = off")
+    ap.add_argument("--save_model", action="store_true",
+                    help="save the final model (and EMA copy) to <run dir>/model.pt in fp16")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     return ap.parse_args(argv)
 
@@ -118,6 +139,20 @@ def train(args):
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, args.steps)
     scaler = torch.amp.GradScaler("cuda", enabled=amp)
     B = args.batch_per_domain
+    if args.probe_holdout and args.method in TGP_METHODS - {"oracle"} and not args.probe_size:
+        raise ValueError("--probe_holdout needs --probe_size > 0")
+    probe_pool = reserve_probe_images(bank, args.probe_holdout) if args.probe_holdout else {}
+    # separate streams, so probe draws and weight shuffles cannot change later training batches
+    probe_gen = torch.Generator(device=dev).manual_seed(args.seed + 10_000) if args.fix_sampling else gen
+    perm_gen = torch.Generator(device=dev).manual_seed(args.seed + 20_000) if args.fix_sampling else gen
+    corrupt_gen = torch.Generator(device=dev).manual_seed(args.seed + 30_000)
+    probe_norm, oracle_rho = None, []
+    if args.method == "oracle" and not args.oracle_split:
+        raise ValueError("method 'oracle' needs --oracle_split, so that it is never tested on its own probe images")
+    if args.oracle_split:
+        perm = torch.randperm(len(bank.test_idx), generator=torch.Generator().manual_seed(12345)).to(dev)
+        half = len(perm) // 2
+        oracle_idx, bank.test_idx = bank.test_idx[perm[:half]], bank.test_idx[perm[half:]]
 
     def backbone_feats(x, grad=True):
         """Backbone output in fp32 (identity for cached features)."""
@@ -125,8 +160,11 @@ def train(args):
                 torch.autocast("cuda", dtype=torch.float16, enabled=amp):
             return model.backbone(x).float()
 
-    history, diag = [], {k: [] for k in ["step", "cls", "sim", "util", "weight"]}
+    history, diag = [], {k: [] for k in ["step", "cls", "sim", "util", "weight", "bad"]}
     best = {"val": -1.0}
+    # EMA copy of all weights; it uses no randomness, so the normal model's training is unchanged
+    ema = copy.deepcopy(model).requires_grad_(False) if args.ema_decay > 0 else None
+    best_ema = {"val": -1.0}
     t_step = t_score = 0.0
     n_scored = 0
 
@@ -135,8 +173,9 @@ def train(args):
         t0 = time.perf_counter()
         a, b, c = roles(step, bank.sources)
         ia, xa, ya = bank.sample(a, B, gen)
-        _, xb, yb = bank.sample(b, B, gen)
-        _, xc, yc = bank.sample(c, B, gen)
+        ib, xb, yb = bank.sample(b, B, gen)
+        ic, xc, yc = bank.sample(c, B, gen)
+        batch_idx = {a: ia, b: ib, c: ic}
         x, y = torch.cat([xa, xb, xc]), torch.cat([ya, yb, yc])
         dom = torch.tensor([a] * B + [b] * B + [c] * B, device=dev)
 
@@ -150,6 +189,11 @@ def train(args):
             n_ab = 2 * B
             z = F.normalize(model.proj(h[:n_ab]), dim=1)
             pairs, sim = select_hard_pairs(z, y[:n_ab], dom[:n_ab], a, b, args.max_pairs, args.pair_mode, gen)
+            bad = torch.zeros(len(pairs), dtype=torch.bool, device=dev)
+            if args.corrupt and len(pairs):
+                pairs, bad = corrupt_pairs(pairs, y[:n_ab], torch.arange(B, n_ab, device=dev), args.corrupt, corrupt_gen)
+                sim = (z[pairs[:, 0]] * z[pairs[:, 1]]).sum(1).detach()
+            y_den = y[:n_ab] if args.denominator == "neg" else None
             util = None
             if len(pairs) == 0:
                 w = torch.ones(0, device=dev)
@@ -157,26 +201,44 @@ def train(args):
                 sync(dev)
                 ts = time.perf_counter()
                 if args.method == "tgp_samedomain":
-                    _, xp, yp = bank.sample(a, args.probe_size or B, gen, exclude=ia)
+                    # roles() always puts the lower-index domain in A, so alternate A and B for balance
+                    d = b if args.fix_sampling and (step // 3) % 2 else a
+                    _, xp, yp = bank.sample(d, args.probe_size or B, probe_gen, exclude=batch_idx[d],
+                                            pool=probe_pool.get(d))
                 elif args.method == "l2rw":
                     k = (args.probe_size or 3 * B) // 3
-                    parts = [bank.sample(d, k, gen)[1:] for d in (a, b, c)]
+                    parts = [bank.sample(d, k, probe_gen, exclude=batch_idx[d] if args.fix_sampling else None,
+                                         pool=probe_pool.get(d))[1:] for d in (a, b, c)]
                     xp, yp = torch.cat([p[0] for p in parts]), torch.cat([p[1] for p in parts])
+                elif args.method == "oracle":
+                    if finetune:
+                        _, xp, yp = bank.sample(bank.target, 256, probe_gen, pool=oracle_idx)
+                    else:
+                        xp, yp = bank.clean[oracle_idx], bank.labels[oracle_idx]
                 elif args.probe_size:
-                    _, xp, yp = bank.sample(c, args.probe_size, gen)
+                    _, xp, yp = bank.sample(c, args.probe_size, probe_gen, exclude=ic if args.fix_sampling else None,
+                                            pool=probe_pool.get(c))
                 else:
                     xp, yp = xc, yc
                 # utility is computed on the adapter only (proposal), with backbone features held fixed
                 fp = f[n_ab:].detach() if xp is xc else backbone_feats(xp, grad=False)
                 g_probe = probe_gradient(model, fp, yp)
-                util = pair_utilities(model, f[:n_ab].detach(), pairs, g_probe, args.tau)
+                if (step + 1) % args.eval_every == 0:
+                    probe_norm = sum((g ** 2).sum() for g in g_probe.values()).sqrt().item()
+                util = pair_utilities(model, f[:n_ab].detach(), pairs, g_probe, args.tau, y_den)
+                if args.method == "oracle" and args.oracle_mix < 1:
+                    pure = util / util.square().mean().sqrt().clamp_min(1e-12)
+                    noise = torch.randn(len(util), generator=perm_gen, device=dev)
+                    util = args.oracle_mix * pure + (1 - args.oracle_mix ** 2) ** 0.5 * noise
+                    if step % args.diag_every == 0 and len(util) > 7:
+                        oracle_rho.append(spearman(util, pure))
                 if args.method == "l2rw":  # Ren et al.: keep only positive alignment, normalise, no floor/clip
                     pos = util.clamp(min=0)
                     w = pos / pos.mean() if pos.sum() > 0 else torch.zeros_like(pos)
                 else:
-                    w = bounded_weights(util, args.floor, args.clip)
+                    w = (gated_weights if args.gate else bounded_weights)(util, args.floor, args.clip)
                 if args.method == "tgp_shuffled":
-                    w = w[torch.randperm(len(w), generator=gen, device=dev)]
+                    w = w[torch.randperm(len(w), generator=perm_gen, device=dev)]
                 sync(dev)
                 t_score += time.perf_counter() - ts
                 n_scored += 1
@@ -185,7 +247,7 @@ def train(args):
             else:
                 w = torch.ones(len(pairs), device=dev)
             if len(pairs):
-                loss_con = (w.detach() * pair_losses(z, pairs, args.tau)).mean()
+                loss_con = (w.detach() * pair_losses(z, pairs, args.tau, y_den)).mean()
 
             if util is not None and step % args.diag_every == 0:
                 diag["step"].append(np.full(len(pairs), step))
@@ -193,6 +255,7 @@ def train(args):
                 diag["sim"].append(sim.cpu().numpy())
                 diag["util"].append(util.cpu().numpy())
                 diag["weight"].append(w.cpu().numpy())
+                diag["bad"].append(bad.cpu().numpy())
 
         elif args.method == "pcl":
             z = F.normalize(model.proj(h), dim=1)
@@ -207,13 +270,26 @@ def train(args):
         sched.step()
         sync(dev)
         t_step += time.perf_counter() - t0
+        if ema is not None:  # after timing, so ms_per_step stays comparable with older runs
+            with torch.no_grad():
+                decay = min(args.ema_decay, (1 + step) / (10 + step))  # short warm-up
+                for pe, pm in zip(ema.parameters(), model.parameters()):
+                    pe.lerp_(pm, 1 - decay)
+                for be, bm in zip(ema.buffers(), model.buffers()):
+                    be.copy_(bm)
 
         if (step + 1) % args.eval_every == 0 or step + 1 == args.steps:
             va, te = accuracy(model, bank, "val", amp), accuracy(model, bank, "test", amp)
             history.append({"step": step + 1, "val": va, "test": te,
-                            "loss_cls": loss_cls.item(), "loss_con": loss_con.item()})
+                            "loss_cls": loss_cls.item(), "loss_con": loss_con.item(),
+                            "probe_grad_norm": probe_norm})
             if va > best["val"]:
                 best = {"val": va, "test": te, "step": step + 1}
+            if ema is not None:
+                va_e, te_e = accuracy(ema, bank, "val", amp), accuracy(ema, bank, "test", amp)
+                history[-1].update({"val_ema": va_e, "test_ema": te_e})
+                if va_e > best_ema["val"]:
+                    best_ema = {"val": va_e, "test": te_e, "step": step + 1}
 
     result = {
         "config": vars(args),
@@ -223,6 +299,17 @@ def train(args):
         "ms_scoring_per_scored_step": 1000 * t_score / max(n_scored, 1),
         "history": history,
     }
+    if ema is not None:
+        result.update({"best_val_ema": best_ema["val"], "test_at_best_val_ema": best_ema["test"],
+                       "best_step_ema": best_ema["step"], "final_val_ema": history[-1]["val_ema"],
+                       "final_test_ema": history[-1]["test_ema"]})
+    if args.save_model:
+        def half(m):
+            return {k: (v.half() if v.is_floating_point() else v).cpu() for k, v in m.state_dict().items()}
+        torch.save({"model": half(model), "ema": half(ema) if ema is not None else None, "config": vars(args),
+                    "step": args.steps}, os.path.join(out, "model.pt"))
+    if oracle_rho:
+        result["score_vs_oracle_rho"] = float(np.nanmean(oracle_rho))
     if diag["step"]:
         d = {k: np.concatenate(v) for k, v in diag.items()}
         np.savez_compressed(os.path.join(out, "diag.npz"), **d)
@@ -235,6 +322,20 @@ def train(args):
     return result
 
 
+def spearman(a, b):
+    from scipy.stats import spearmanr
+    return spearmanr(a.cpu().numpy(), b.cpu().numpy()).statistic
+
+
+def auroc(score, positive):
+    """Probability that a random positive item outranks a random negative one."""
+    from scipy.stats import rankdata
+    n1, n0 = int(positive.sum()), int((~positive).sum())
+    if not n1 or not n0:
+        return None
+    return float((rankdata(score)[positive].sum() - n1 * (n1 + 1) / 2) / (n1 * n0))
+
+
 def summarize_diag(d):
     from scipy.stats import spearmanr
     rho = spearmanr(d["util"], 1 - d["sim"]).statistic if len(d["util"]) > 2 else float("nan")
@@ -242,7 +343,12 @@ def summarize_diag(d):
         "n_pairs": int(len(d["util"])),
         "frac_positive_utility": float((d["util"] > 0).mean()),
         "spearman_utility_vs_hardness": float(rho),
-        "weight_max_mean": float(d["weight"].max()),
+        "weight_max_mean": float(d["weight"].max()),  # the maximum; old key name kept for existing scripts
+        # corrupted pairs only: how well does low utility / high distance flag a wrong-class partner?
+        "auroc_bad_low_utility": auroc(-d["util"], d["bad"]),
+        "auroc_bad_high_distance": auroc(-d["sim"], d["bad"]),
+        "weight_on_bad_pairs": float(d["weight"][d["bad"]].mean() / max(d["weight"].mean(), 1e-12)) if d["bad"].any()
+        else None,  # relative to the average pair
     }
 
 

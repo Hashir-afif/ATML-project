@@ -1,0 +1,9 @@
+
+Mean Spearman correlation with the target oracle
+step    unseen_domain    unseen_same   trained_same       hardness
+100             0.395          0.326          0.300          0.046
+500             0.271          0.119          0.088          0.007
+1000            0.202          0.214          0.198          0.081
+1500            0.197          0.127          0.089          0.013
+2000            0.210          0.090          0.030         -0.003
+3000            0.183          0.068          0.044         -0.022

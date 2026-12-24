@@ -179,6 +179,9 @@ def main():
             return
         keep_awake()
         for k, a in enumerate(todo, 1):
+            if os.path.exists(os.path.join(ROOT, "PAUSE")):  # created by pause_fixes.bat; finished runs are kept
+                print(f"\nPAUSE file found: stopping cleanly before run {k}/{len(todo)}", flush=True)
+                sys.exit(3)
             print(f"[{k}/{len(todo)}] {os.path.basename(a.out_dir)}", end=" ", flush=True)
             train(a)
     if args.stage == "tune":

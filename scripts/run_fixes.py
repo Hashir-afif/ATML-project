@@ -75,8 +75,14 @@ def build(stage, base):
         # default lrs / weight decay. Added: EMA of the weights (decay fixed in advance, not tuned) and the final model.
         ft = NEG + ["--backbone", "resnet18", "--steps", "5000", "--eval_every", "500", "--diag_every", "50",
                     "--ema_decay", "0.999", "--save_model"]
-        return [job(out, v, t, s, FT_LAMBDA.get(VARIANTS[v][2]), ft) for s in range(3) for t in DOMAINS
+        core = [job(out, v, t, s, FT_LAMBDA.get(VARIANTS[v][2]), ft) for s in range(3) for t in DOMAINS
                 for v in ("erm", "supcon", "supcon_hard", "l2rw", "tgp", "tgp_shuffled")]
+        # Gated TGP fixes problems 5-6 (unbounded weights, uniform fallback); its shuffled version separates
+        # "better pairs" from "less alignment". Appended AFTER the 72 core runs: core runs keep their shard
+        # (index k -> shard k % n) and each shard runs them first, so the core comparison finishes even if time runs out.
+        gated = [job(out, v, t, s, FT_LAMBDA[VARIANTS[v][2]], ft) for s in range(3) for t in DOMAINS
+                 for v in ("tgp_gate", "tgp_gate_shuffled")]
+        return core + gated
     lam = chosen_lambdas(base)
     if stage == "core":
         return [job(out, v, t, s, lam.get(VARIANTS[v][2]), NEG) for s in range(10) for v in VARIANTS for t in DOMAINS]

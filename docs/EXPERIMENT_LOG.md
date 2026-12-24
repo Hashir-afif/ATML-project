@@ -435,3 +435,8 @@ the normal model's training is identical with or without EMA. The corrected fine
 
 **Next:** steps C-I on the laptop (`run_fixes_night.bat`); corrected fine-tuned comparison (72 runs) on Kaggle
 ([KAGGLE.md](../KAGGLE.md)).
+
+**Update (2026-12-24):** the corrected fine-tuned grid also includes gated TGP and gated TGP-shuffled (24 runs,
+96 in total), decided **before any corrected result existed**: plain TGP in the corrected grid still has problems
+5-6, and the gated pair is needed to tell "better pairs" from "less alignment". The gated runs are appended after
+the 72 core runs, so each shard finishes the core comparison first.

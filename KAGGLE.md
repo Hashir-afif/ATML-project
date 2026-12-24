@@ -117,18 +117,20 @@ push `officehome_shard_<N>.zip` to **`docs/results/`** (git pull first, commit o
 
 ---
 
-# CORRECTED fine-tuned comparison (code-review fixes): 72 runs, 5 shards  <-- current priority
+# CORRECTED fine-tuned comparison (code-review fixes): 96 runs, 5 shards  <-- current priority
 
 A code review found six problems in the original pipeline (see `docs/EXPERIMENT_LOG.md`, 2026-12-24). The fixed
 code is on the **`probe-and-loss-fixes` branch**. This grid reruns the fine-tuned PACS comparison with the fixes on
 (held-out probe images, same batches for every method, corrected SupCon denominator) plus an EMA of the weights and
-a saved final model per run. 6 methods (ERM, SupCon, SupCon-hard, L2RW, TGP, TGP-shuffled) x 4 domains x 3 seeds.
-Lambdas are the ones already chosen for fine-tuning. Shards: 15 / 15 / 14 / 14 / 14 runs, ~3.4 h each on a T4.
+a saved final model per run. 6 methods (ERM, SupCon, SupCon-hard, L2RW, TGP, TGP-shuffled) x 4 domains x 3 seeds
+= 72 core runs, plus 24 runs of gated TGP and gated TGP-shuffled (fixes problems 5-6). Each shard runs its core runs
+first and the gated runs last. Lambdas are the ones already chosen for fine-tuning.
+Shards: 20 / 19 / 19 / 19 / 19 runs, ~4.5 h each on a T4.
 
 | Corrected shard | Person |
 |---|---|
-| 0 | |
-| 1 | |
+| 0 | Hashir (Kaggle, started 24 Dec) |
+| 1 | Hashir (Kaggle, started 24 Dec) |
 | 2 | |
 | 3 | |
 | 4 | |
@@ -154,7 +156,7 @@ with zipfile.ZipFile(f"/kaggle/working/fixes_finetune_shard_{SHARD}.zip", "w", z
 with zipfile.ZipFile(f"/kaggle/working/fixes_models_shard_{SHARD}.zip", "w") as z:
     for p in res:
         if p.endswith("model.pt"): z.write(p)
-print(sum(p.endswith("result.json") for p in res), "runs finished")   # should be 15 or 14
+print(sum(p.endswith("result.json") for p in res), "runs finished")   # should be 20 or 19
 ```
 
 **Return:** push only `fixes_finetune_shard_<N>.zip` (small) to `docs/results/fixes/` **on the

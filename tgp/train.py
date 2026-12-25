@@ -14,6 +14,7 @@ with --fix_sampling):
   oracle          ANALYSIS ONLY: TGP with the probe taken from half of the target domain (needs --oracle_split)
   erm_target      ANALYSIS ONLY: ERM + lam * cross-entropy on that same labelled half, i.e. what its labels are worth when
                   used directly (needs --oracle_split)
+  judge_ce        ANALYSIS ONLY: ERM + lam * cross-entropy on exactly the judge images TGP would use at that step
 
 Each step the source roles rotate: domains (A, B) supply cross-domain pairs and C is the probe.
 The probe is part of source *training* data; selection uses only the source val split.
@@ -37,7 +38,7 @@ from .images import ImageBank
 from .model import AdapterNet, ResNetBackbone
 from .utility import pair_grad_norms, pair_utilities, probe_gradient
 
-METHODS = ["erm", "supcon", "supcon_hard", "pcl", "tgp", "tgp_shuffled", "tgp_samedomain", "l2rw", "oracle", "erm_target"]
+METHODS = ["erm", "supcon", "supcon_hard", "pcl", "tgp", "tgp_shuffled", "tgp_samedomain", "l2rw", "oracle", "erm_target", "judge_ce"]
 PAIR_METHODS = {"supcon", "supcon_hard", "tgp", "tgp_shuffled", "tgp_samedomain", "l2rw", "oracle"}
 TGP_METHODS = {"tgp", "tgp_shuffled", "tgp_samedomain", "l2rw", "oracle"}  # methods that score pairs by utility
 
@@ -85,6 +86,9 @@ def get_args(argv=None):
                     help="replace the judge gradient by random noise: a judge with no information at all")
     ap.add_argument("--log_grad_norm", action="store_true",
                     help="record how strongly the pair weights follow the pair gradient norms")
+    ap.add_argument("--judge_flip", type=float, default=0.0,
+                    help="give this share of the reserved judge images a wrong label (nested over levels); training labels stay clean")
+    ap.add_argument("--log_judge_loss", action="store_true", help="log the loss on the full reserved judge set, with its given and its true labels")
     ap.add_argument("--oracle_split", action="store_true",
                     help="ANALYSIS ONLY: hide half the target domain for the oracle and test on the other half")
     ap.add_argument("--oracle_mix", type=float, default=1.0,
@@ -118,6 +122,25 @@ def accuracy(model, bank, which, amp):
         total += len(y)
     model.train()
     return correct / total
+
+
+def flip_judge_labels(labels, pools, frac, num_classes, seed):
+    """Wrong labels for exactly `frac` of every reserved pool. The images flipped at 20% are also flipped, to the same label, at 40%."""
+    labels = labels.clone()
+    for d, idx in pools.items():
+        g = torch.Generator().manual_seed(seed + d)
+        order, shift = torch.randperm(len(idx), generator=g), torch.randint(1, num_classes, (len(idx),), generator=g)
+        k = order[:int(round(frac * len(idx)))].to(idx.device)
+        labels[idx[k]] = (labels[idx[k]] + shift.to(idx.device)[k]) % num_classes
+    return labels
+
+
+@torch.no_grad()
+def judge_losses(model, bank, idx, true_labels):
+    model.eval()
+    logits = model(bank.clean[idx])[1]
+    model.train()
+    return {"judge_loss": F.cross_entropy(logits, bank.labels[idx]).item(), "judge_loss_true": F.cross_entropy(logits, true_labels[idx]).item()}
 
 
 def run_dir(args):
@@ -158,6 +181,12 @@ def train(args):
     if args.shortcut < 1:
         add_shortcut(bank, args.shortcut)
     probe_pool = reserve_probe_images(bank, args.probe_holdout) if args.probe_holdout else {}
+    if (args.judge_flip or args.log_judge_loss or args.method == "judge_ce") and not (args.probe_holdout and args.probe_size and not finetune):
+        raise ValueError("judge-label tests need cached features, --probe_holdout and --probe_size")
+    true_labels = bank.labels
+    if args.judge_flip:  # only reserved images change, and those are never trained on or tested
+        bank.labels = flip_judge_labels(bank.labels, probe_pool, args.judge_flip, ds["classes"], args.seed + 40_000)
+    judge_idx = torch.cat(list(probe_pool.values())) if args.log_judge_loss else None
     # separate streams, so probe draws and weight shuffles cannot change later training batches
     probe_gen = torch.Generator(device=dev).manual_seed(args.seed + 10_000) if args.fix_sampling else gen
     perm_gen = torch.Generator(device=dev).manual_seed(args.seed + 20_000) if args.fix_sampling else gen
@@ -292,6 +321,10 @@ def train(args):
             proxies = F.normalize(model.proxy_proj(model.classifier.weight), dim=1)
             loss_con = pcl_loss(z, proxies, y, args.tau)
 
+        elif args.method == "judge_ce":
+            _, xp, yp = bank.sample(c, args.probe_size, probe_gen, exclude=ic if args.fix_sampling else None, pool=probe_pool[c])
+            loss_con = F.cross_entropy(model.classifier(model.adapter(xp)), yp)
+
         elif args.method == "erm_target":
             if finetune:
                 _, xt, yt = bank.sample(bank.target, 256, probe_gen, pool=oracle_idx)
@@ -320,6 +353,8 @@ def train(args):
             history.append({"step": step + 1, "val": va, "test": te,
                             "loss_cls": loss_cls.item(), "loss_con": loss_con.item(),
                             "probe_grad_norm": probe_norm})
+            if judge_idx is not None:
+                history[-1].update(judge_losses(model, bank, judge_idx, true_labels))
             if va > best["val"]:
                 best = {"val": va, "test": te, "step": step + 1}
             if ema is not None:

@@ -3,7 +3,8 @@
 This branch (`office-home`) adds one experiment to the [empirical study](EMPIRICAL_STUDY.md). It is separate so that the code for the
 `confirm` shards on `empirical-study` stays fixed while people run them.
 
-**Status:** started on 25 December on one Kaggle account. **Nobody else needs to run it.** All 280 runs must share one feature file,
+**Status (25 December):** ready, not started yet. It will run once, on one account that Hashir arranges. **Please don't start your own
+copy.** All 280 runs must share one feature file,
 and rebuilding that file gives slightly different numbers.
 
 The earlier Office-Home runs used the original code with its bugs. They stay cancelled and are not used here.

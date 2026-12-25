@@ -76,11 +76,11 @@ Each shard has two complete seeds, four held-out styles, and four conditions per
 
 | Shard | Seeds | Person | Status |
 |---|---|---|---|
-| 0 | 20, 25 | | |
-| 1 | 21, 26 | | |
-| 2 | 22, 27 | | |
-| 3 | 23, 28 | | |
-| 4 | 24, 29 | | |
+| 0 | 20, 25 | Hyder | Running |
+| 1 | 21, 26 | Hyder | Waiting for GPU slot |
+| 2 | 22, 27 | Hyder | Running |
+| 3 | 23, 28 | Hyder | Running |
+| 4 | 24, 29 | Hyder | Running |
 
 Use a Git checkout of `pair-content`, install `requirements.txt`, and supply the original feature file and the SHA-256
 confirmed by the owner of the lambda-sweep cache. Set `PACS_FEATURES` to the file path and `PACS_FEATURE_SHA256` to that hash.

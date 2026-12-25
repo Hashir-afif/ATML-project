@@ -557,3 +557,6 @@ over plain training only against `erm_random`. All 280 runs are repeated in one 
 [-0.90, +0.52], TGP - TGP-shuffled +0.47 [-0.08, +1.03], TGP - ordinary ERM -1.08 [-1.74, -0.42]. The gain of perfect weights on PACS does not repeat.
 Training directly on the target judge images gives 74.31, against 58.68 for perfect weights. Table: `docs/results/officehome_frozen_summary.txt`;
 result files without pair diagnostics: `docs/results/officehome_frozen.zip`; limits: [OFFICE_HOME.md](../OFFICE_HOME.md).
+
+**Follow-up, planned after these results and before its own runs:** 120 runs with the whole labelled target half as judge (`perfect_full`,
+`erm_target_full`, and `noise` as a check), as on PACS. Main comparison: `perfect_full - noise`. See OFFICE_HOME.md.

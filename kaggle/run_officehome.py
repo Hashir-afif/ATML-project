@@ -26,6 +26,7 @@ def main():
     ap.add_argument("--per_gpu", type=int, default=2, help="processes per GPU; these runs are small, so two fit easily")
     ap.add_argument("--max_hours", type=float, default=8, help="start no new runs after this, so that the results are always saved")
     ap.add_argument("--after_check", action="store_true", help="go on although the safety check failed (decided on 25 December, see OFFICE_HOME.md)")
+    ap.add_argument("--followup", action="store_true", help="only the 120 follow-up runs (OFFICE_HOME.md); writes officehome_followup.zip")
     ap.add_argument("--extra", nargs=argparse.REMAINDER, default=[], help="TEST ONLY: extra flags for tgp.train (put last)")
     a = ap.parse_args()
     start = time.time()
@@ -41,7 +42,8 @@ def main():
             sh("scripts/prepare_images.py", "--dataset", "officehome")
         sh("scripts/prepare_officehome_feats.py", "--out", feats)
     sh("-m", "pytest", "tests", "-q", "-p", "no:warnings")
-    res = os.path.join(a.out, "officehome_frozen")
+    name, total = ("officehome_followup", 120) if a.followup else ("officehome_frozen", 280)
+    res = os.path.join(a.out, name)
     pause = os.path.join(ROOT, "PAUSE")
 
     def count():
@@ -73,21 +75,21 @@ def main():
                 print(f"--- end of officehome_{part}_{k}.log\n" + "".join(open(os.path.join(a.out, f"officehome_{part}_{k}.log"), errors="replace").readlines()[-15:]))
         return not any(codes)
 
-    ok = phase("erm", 40)
-    if ok and sh("scripts/run_officehome.py", "check", "--out", res, check=False) != 0:
+    ok = phase("followup", 120) if a.followup else phase("erm", 40)
+    if ok and not a.followup and sh("scripts/run_officehome.py", "check", "--out", res, check=False) != 0:
         ok = a.after_check
         print("continuing anyway: --after_check" if ok else "stopped by the safety check", flush=True)
-    ok = ok and phase("pairs", 240)
-    sh("scripts/run_officehome.py", "summary", "--out", res, check=False)
-    path = os.path.join(a.out, "officehome_frozen.zip")
+    ok = ok and (a.followup or phase("pairs", 240))
+    sh("scripts/run_officehome.py", "followup" if a.followup else "summary", "--out", res, check=False)
+    path = os.path.join(a.out, f"{name}.zip")
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         for p in glob.glob(os.path.join(res, "**", "*"), recursive=True):
             if os.path.isfile(p):
-                z.write(p, "results/officehome_frozen/" + os.path.relpath(p, res).replace(os.sep, "/"))
-    print(f"\n{count()} of 280 runs finished\nwrote {path}")
-    if not ok or count() != 280:
+                z.write(p, f"results/{name}/" + os.path.relpath(p, res).replace(os.sep, "/"))
+    print(f"\n{count()} of {total} runs finished\nwrote {path}")
+    if not ok or count() != total:
         raise SystemExit("INCOMPLETE: send Hashir this log and the zip.")
-    print("COMPLETE. Send officehome_frozen.zip back.")
+    print(f"COMPLETE. Send {name}.zip back.")
 
 
 if __name__ == "__main__":

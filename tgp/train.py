@@ -80,6 +80,8 @@ def get_args(argv=None):
     ap.add_argument("--gate", action="store_true", help="TGP: let total contrastive weight follow the utilities")
     ap.add_argument("--oracle_split", action="store_true",
                     help="ANALYSIS ONLY: hide half the target domain for the oracle and test on the other half")
+    ap.add_argument("--oracle_full", action="store_true",
+                    help="with --classes_per_batch: oracle and erm_target use the whole labelled target half at every step, as on PACS")
     ap.add_argument("--oracle_mix", type=float, default=1.0,
                     help="oracle signal quality: 1 = true target utility, 0 = pure noise")
     ap.add_argument("--log_oracle_rho", action="store_true",
@@ -238,7 +240,9 @@ def train(args):
             elif args.method in TGP_METHODS and step % args.score_every == 0:
                 sync(dev)
                 ts = time.perf_counter()
-                if K:  # same classes as the batch; the perfect signal differs from TGP only in the domain of its judge
+                if K and args.oracle_full and args.method == "oracle":  # exactly what the oracle does without --classes_per_batch
+                    xp, yp = bank.clean[oracle_idx], bank.labels[oracle_idx]
+                elif K:  # same classes as the batch; the perfect signal differs from TGP only in the domain of its judge
                     _, xp, yp = draw_classes(probe_tables[bank.target if args.method == "oracle" else c], classes, args.probe_size, probe_gen)
                 elif args.method == "tgp_samedomain":
                     # roles() always puts the lower-index domain in A, so alternate A and B for balance
@@ -307,7 +311,7 @@ def train(args):
             loss_con = pcl_loss(z, proxies, y, args.tau)
 
         elif args.method == "erm_target":
-            if K:  # exactly the labelled target images the perfect signal would see
+            if K and not args.oracle_full:  # exactly the labelled target images the perfect signal would see
                 _, xt, yt = draw_classes(probe_tables[bank.target], classes, args.probe_size, probe_gen)
             elif finetune:
                 _, xt, yt = bank.sample(bank.target, 256, probe_gen, pool=oracle_idx)

@@ -84,6 +84,20 @@ Target accuracy in %, 5 seeds. Differences are paired by seed, with 95% interval
   batch's 8 classes, to match TGP's judge. Part of the difference may come from that.
 - One frozen backbone, and two lambdas.
 
+## Follow-up: a judge with the whole target half
+
+**Planned on 25 December, after seeing the results above, and before any of these runs.** It is not part of the original plan, and the report must say so.
+
+**Question:** did perfect weights fail here only because their judge was smaller than on PACS? `perfect_full` uses the whole labelled target half at
+every step, exactly as on PACS. Everything else stays the same.
+
+**120 runs:** `perfect_full`, `erm_target_full` (plain training plus the same target images, used openly) and `noise` again, at lambda 0.3 and 1.0, 5 seeds,
+4 targets. `noise` does not use a judge, so it must match the earlier runs exactly; that checks that the two sessions are comparable.
+
+**Main comparison:** `perfect_full - noise`.
+- Clearly above 0: the smaller judge was the reason, and the PACS pattern does repeat with a strong enough judge.
+- Interval includes 0, or below 0: the smaller judge does not explain it. The difference between the datasets stands.
+
 ## Running it again (only if the first run is lost)
 
 Kaggle notebook with GPU T4 x2, Internet on and the `GITHUB_TOKEN` secret (see [EMPIRICAL_STUDY.md](EMPIRICAL_STUDY.md), step 2), then Save & Run All:
@@ -97,7 +111,7 @@ if not os.path.isdir("/tmp/repo"):
 !python -u /tmp/repo/kaggle/run_officehome.py --after_check
 ```
 
-It builds the features, runs the tests (**15 passed**), trains, prints the tables and writes `officehome_frozen.zip`.
+It builds the features, runs the tests (**16 passed**), trains, prints the tables and writes `officehome_frozen.zip`.
 
 ## Reading the results
 

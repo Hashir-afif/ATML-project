@@ -134,3 +134,27 @@ def test_logging_does_not_change_balanced_training(feats, tmp_path):
         T.train(a)
         return json.load(open(os.path.join(T.run_dir(a), "result.json")))
     assert go(tmp_path / "a")["history"] == go(tmp_path / "b", "--log_oracle_rho")["history"]
+
+
+def test_followup_uses_the_whole_target_half(feats, tmp_path, monkeypatch):
+    """--oracle_full gives the oracle the same judge as an ordinary (PACS-style) run and leaves the batches and the random weights alone."""
+    bank = FeatureBank(feats, "art", "cpu", "officehome")
+    perm = torch.randperm(len(bank.test_idx), generator=torch.Generator().manual_seed(12345))
+    half = bank.test_idx[perm[:len(perm) // 2]]
+    judges, real = [], T.probe_gradient
+    monkeypatch.setattr(T, "probe_gradient", lambda model, x, y: judges.append((x, y)) or real(model, x, y))
+
+    def go(name, *extra):
+        out = tmp_path / (name + "".join(extra))
+        T.train(T.get_args([*run_officehome.METHODS[name], *extra, *run_officehome.BASE, *run_officehome.BALANCED, "--target", "art", "--lam", "1", "--features",
+                            feats, "--out_dir", str(out), "--steps", "10", "--eval_every", "5", "--device", "cpu"]))
+        return json.load(open(next(out.rglob("result.json"))))["history"]
+    full = go("perfect", "--oracle_full")
+    assert len(judges) == 10 and all(torch.equal(x, bank.clean[half]) and torch.equal(y, bank.labels[half]) for x, y in judges)
+    def trained(h):  # the logged size of the judge's gradient may differ, training may not
+        return [{k: v for k, v in e.items() if k != "probe_grad_norm"} for e in h]
+    assert full != go("perfect") and trained(go("noise")) == trained(go("noise", "--oracle_full"))
+    assert go("erm_target") != go("erm_target", "--oracle_full")
+    jobs = [T.get_args(j) for j in run_officehome.build("r", "followup")]
+    assert len({(j.out_dir, j.target, j.seed) for j in jobs}) == len(jobs) == 120
+    assert all(j.oracle_full == ("_full" in j.out_dir) and j.classes_per_batch == 8 for j in jobs)

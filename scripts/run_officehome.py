@@ -3,6 +3,8 @@
     python scripts/run_officehome.py run --shard 0/4 [--part erm]     finished runs are skipped
     python scripts/run_officehome.py check                            safety check: balanced against ordinary ERM
     python scripts/run_officehome.py summary                          all tables
+    python scripts/run_officehome.py run --part followup --out results/officehome_followup      the follow-up, 120 runs
+    python scripts/run_officehome.py followup --out results/officehome_followup                 its table
     python scripts/run_officehome.py run --dry                        count the runs only
 
 280 runs, fixed in advance: 5 seeds x 4 targets x (erm, erm_random, and 6 methods at lambda 0.3 and 1.0).
@@ -47,7 +49,11 @@ def build(out, part="all"):
     erm = [j for s in SEEDS for t in DOMAINS for j in
            (job("erm", t, s, ["--method", "erm", *BALANCED]), job("erm_random", t, s, ["--method", "erm"]))]
     pairs = [job(f"{m}__lam{lam}", t, s, [*f, "--lam", lam, *BALANCED]) for s in SEEDS for t in DOMAINS for lam in LAMBDAS for m, f in METHODS.items()]
-    return {"all": erm + pairs, "erm": erm, "pairs": pairs}[part]
+    # Follow-up, planned after the 280 runs: a judge with the whole labelled target half, as on PACS. noise is repeated as a check.
+    follow = [job(f"{n}__lam{lam}", t, s, [*f, "--lam", lam, *BALANCED]) for s in SEEDS for t in DOMAINS for lam in LAMBDAS for n, f in
+              (("perfect_full", [*METHODS["perfect"], "--oracle_full"]), ("noise", METHODS["noise"]),
+               ("erm_target_full", [*METHODS["erm_target"], "--oracle_full"]))]
+    return {"all": erm + pairs, "erm": erm, "pairs": pairs, "followup": follow}[part]
 
 
 def load(out):
@@ -113,15 +119,34 @@ def summary(out):
     print(f"\nsampler check: erm - erm_random  {diff(acc.get('erm', {}), acc.get('erm_random', {}))}")
 
 
+def followup(out, first):
+    """perfect_full against noise (same session), and against the 128-image judge of the main experiment if its results are here."""
+    new, old = load(out), load(first)
+    for n in sorted(new):
+        v = per_seed(new[n], "test_at_best_val")
+        fold = [100 * np.mean([r["test_at_best_val"] for (t, _), r in new[n].items() if t == d]) for d in DOMAINS]
+        print(f"{n:<26}" + "".join(f"{x:>9.2f}" for x in fold) + f"{np.mean(list(v.values()) or [np.nan]):>9.2f}   {len(v)} seeds")
+    acc, acc0 = ({n: per_seed(rs, "test_at_best_val") for n, rs in r.items()} for r in (new, old))
+    for lam in LAMBDAS:
+        print(f"\nlambda {lam}")
+        for a, b, y in (("perfect_full", "noise", acc), ("perfect_full", "erm_target_full", acc), ("perfect_full", "perfect", acc0)):
+            print(f"  {a + ' - ' + b:<32} {diff(acc.get(f'{a}__lam{lam}', {}), y.get(f'{b}__lam{lam}', {}))}")
+        k = f"noise__lam{lam}"
+        if k in old and k in new:
+            print(f"  noise identical to the main experiment: {sum(r['history'] == old[k][i]['history'] for i, r in new[k].items() if i in old[k])} of {len(new[k])} runs")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", choices=["run", "check", "summary"])
+    ap.add_argument("what", choices=["run", "check", "summary", "followup"])
     ap.add_argument("--out", default="results/officehome_frozen")
-    ap.add_argument("--part", choices=["all", "erm", "pairs"], default="all")
+    ap.add_argument("--part", choices=["all", "erm", "pairs", "followup"], default="all")
     ap.add_argument("--shard", default="0/1", help="i/n: run every n-th job, starting from i")
     ap.add_argument("--dry", action="store_true")
     ap.add_argument("--extra", nargs=argparse.REMAINDER, default=[], help="extra flags for tgp.train (put last)")
     a = ap.parse_args()
+    if a.what == "followup":
+        return followup(a.out, "results/officehome_frozen")
     if a.what != "run":
         return (check if a.what == "check" else summary)(a.out)
     i, n = map(int, a.shard.split("/"))

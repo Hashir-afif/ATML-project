@@ -537,3 +537,14 @@ the main case. Overview, open questions and instructions: [EMPIRICAL_STUDY.md](.
 - `confirm` (fine-tuned, new seeds 3-7, 60 runs; team, on Kaggle): ERM, TGP, TGP-shuffled. Judged on the new seeds only.
 
 The frozen stages need the original `data/pacs_resnet18_feats.pt`: `prepare_pacs.py` draws unseeded random crops, so a rebuilt file differs.
+
+## 2026-12-25 (evening): Office-Home with frozen features
+
+**Decision:** test the PACS finding on a second dataset with the corrected code (branch `office-home`, [OFFICE_HOME.md](../OFFICE_HOME.md)).
+The old Office-Home runs stay cancelled: they used the original code, and random batches held too few same-class pairs to choose from.
+
+**Fixed before any result:** 280 runs, 5 seeds x 4 targets x (`erm`, `erm_random`, and `supcon`, `tgp`, `tgp_shuffled`, `perfect`, `noise`,
+`erm_target` at lambda 0.3 and 1.0). Class-balanced batches (8 classes x 4 images per source domain) for every method except `erm_random`.
+Main comparisons: `perfect - noise` and `tgp - tgp_shuffled`. The run stops if balanced batches cost ERM over 2 points of source validation.
+
+**Checked:** on the PACS features, 9 method/option combinations give identical training curves before and after the change (40 steps, CPU).

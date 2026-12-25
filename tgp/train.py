@@ -1,4 +1,4 @@
-"""Train one (method, target domain, seed) run on cached PACS features.
+"""Train one (method, target domain, seed) run on cached features (PACS or Office-Home) or images.
 
 Methods (B samples from each of the three source domains per step; batches are identical across methods only
 with --fix_sampling):
@@ -31,7 +31,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from .data import DATASETS, DOMAINS, NUM_CLASSES, FeatureBank, add_shortcut, reserve_probe_images, roles
+from .data import DATASETS, ClassTable, FeatureBank, add_shortcut, reserve_probe_images, roles
 from .losses import bounded_weights, corrupt_pairs, gated_weights, pair_losses, pcl_loss, select_hard_pairs
 from .images import ImageBank
 from .model import AdapterNet, ResNetBackbone
@@ -48,7 +48,7 @@ def get_args(argv=None):
     ap.add_argument("--dataset", choices=list(DATASETS), default="pacs")
     ap.add_argument("--target", choices=[d for v in DATASETS.values() for d in v["domains"]], required=True)
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--features", default="data/pacs_resnet18_feats.pt")
+    ap.add_argument("--features", default=None, help="default data/<dataset>_resnet18_feats.pt")
     ap.add_argument("--backbone", choices=["cached", "resnet18", "resnet50"], default="cached",
                     help="cached = frozen ResNet-18 features; otherwise fine-tune this ResNet on images")
     ap.add_argument("--finetune", choices=["all", "layer4"], default="all")
@@ -89,6 +89,9 @@ def get_args(argv=None):
                     help="fraction of each class kept outside its home domain (1 = normal data); use for ALL methods")
     ap.add_argument("--corrupt", type=float, default=0.0,
                     help="fraction of positive pairs whose partner is swapped for a wrong-class image")
+    ap.add_argument("--classes_per_batch", type=int, default=0,
+                    help="class-balanced batches: every step pick this many classes, the same number of images of each from every "
+                         "source domain, and draw the probe from the same classes (frozen only); 0 = ordinary random batches")
     ap.add_argument("--eval_every", type=int, default=100)
     ap.add_argument("--diag_every", type=int, default=10, help="store pair diagnostics every k steps")
     ap.add_argument("--ema_decay", type=float, default=0.0,
@@ -96,7 +99,9 @@ def get_args(argv=None):
     ap.add_argument("--save_model", action="store_true",
                     help="save the final model (and EMA copy) to <run dir>/model.pt in fp16")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
-    return ap.parse_args(argv)
+    args = ap.parse_args(argv)
+    args.features = args.features or f"data/{args.dataset}_resnet18_feats.pt"
+    return args
 
 
 @torch.no_grad()
@@ -130,7 +135,6 @@ def train(args):
     amp = finetune and str(dev).startswith("cuda")
     ds = DATASETS[args.dataset]
     assert args.target in ds["domains"], f"{args.target} is not a {args.dataset} domain"
-    assert finetune or args.dataset == "pacs", "cached features exist only for PACS"
     if finetune:
         bank = ImageBank(args.images or f"data/{args.dataset}_images.pt", args.target, dev)
         model = AdapterNet(num_classes=ds["classes"], dropout=args.dropout,
@@ -139,8 +143,8 @@ def train(args):
         heads = [p for n, p in model.named_parameters() if not n.startswith("backbone.")]
         groups = [{"params": heads, "lr": args.lr}, {"params": bb, "lr": args.backbone_lr}]
     else:
-        bank = FeatureBank(args.features, args.target, dev)
-        model = AdapterNet(num_classes=NUM_CLASSES, dropout=args.dropout).to(dev)
+        bank = FeatureBank(args.features, args.target, dev, args.dataset)
+        model = AdapterNet(num_classes=ds["classes"], dropout=args.dropout).to(dev)
         groups = model.parameters()
     opt = torch.optim.AdamW(groups, lr=args.lr, weight_decay=args.weight_decay)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, args.steps)
@@ -150,7 +154,12 @@ def train(args):
         raise ValueError("--probe_holdout needs --probe_size > 0")
     if args.shortcut < 1:
         add_shortcut(bank, args.shortcut)
-    probe_pool = reserve_probe_images(bank, args.probe_holdout) if args.probe_holdout else {}
+    K = args.classes_per_batch
+    if K and (finetune or not args.fix_sampling or not args.probe_holdout or B % K or args.probe_size % K or not args.probe_size
+              or args.method in ("tgp_samedomain", "l2rw")):
+        raise ValueError("--classes_per_batch needs frozen features, --fix_sampling, --probe_holdout, a --probe_size, batch and probe "
+                         "sizes that divide by it, and a method whose probe comes from one domain")
+    probe_pool = reserve_probe_images(bank, args.probe_holdout, per_class=K > 0 or args.dataset != "pacs") if args.probe_holdout else {}
     # separate streams, so probe draws and weight shuffles cannot change later training batches
     probe_gen = torch.Generator(device=dev).manual_seed(args.seed + 10_000) if args.fix_sampling else gen
     perm_gen = torch.Generator(device=dev).manual_seed(args.seed + 20_000) if args.fix_sampling else gen
@@ -164,6 +173,20 @@ def train(args):
         perm = torch.randperm(len(bank.test_idx), generator=torch.Generator().manual_seed(12345)).to(dev)
         half = len(perm) // 2
         oracle_idx, bank.test_idx = bank.test_idx[perm[:half]], bank.test_idx[perm[half:]]
+
+    if K:  # every class must be available to every role; classes are drawn from the training stream, so all methods share them
+        tables = {d: ClassTable(bank.train_idx[d], bank.labels, ds["classes"]) for d in bank.sources}
+        probe_tables = {d: ClassTable(probe_pool[d], bank.labels, ds["classes"]) for d in bank.sources}
+        counts = [t.count for t in (*tables.values(), *probe_tables.values())]
+        if args.oracle_split:
+            probe_tables[bank.target] = ClassTable(oracle_idx, bank.labels, ds["classes"])
+            counts.append(probe_tables[bank.target].count)
+        usable = torch.where(torch.stack(counts).min(0).values > 0)[0]
+
+    def draw_classes(table, classes, n, g):
+        idx = table.draw(classes, n // K, g)
+        views = torch.randint(bank.num_views, (n,), generator=g, device=dev)
+        return idx, bank.aug[idx, views], bank.labels[idx]
 
     def backbone_feats(x, grad=True):
         """Backbone output in fp32 (identity for cached features)."""
@@ -183,9 +206,13 @@ def train(args):
         sync(dev)
         t0 = time.perf_counter()
         a, b, c = roles(step, bank.sources)
-        ia, xa, ya = bank.sample(a, B, gen)
-        ib, xb, yb = bank.sample(b, B, gen)
-        ic, xc, yc = bank.sample(c, B, gen)
+        if K:
+            classes = usable[torch.randperm(len(usable), generator=gen, device=dev)[:K]]
+            (ia, xa, ya), (ib, xb, yb), (ic, xc, yc) = (draw_classes(tables[d], classes, B, gen) for d in (a, b, c))
+        else:
+            ia, xa, ya = bank.sample(a, B, gen)
+            ib, xb, yb = bank.sample(b, B, gen)
+            ic, xc, yc = bank.sample(c, B, gen)
         batch_idx = {a: ia, b: ib, c: ic}
         x, y = torch.cat([xa, xb, xc]), torch.cat([ya, yb, yc])
         dom = torch.tensor([a] * B + [b] * B + [c] * B, device=dev)
@@ -211,7 +238,9 @@ def train(args):
             elif args.method in TGP_METHODS and step % args.score_every == 0:
                 sync(dev)
                 ts = time.perf_counter()
-                if args.method == "tgp_samedomain":
+                if K:  # same classes as the batch; the perfect signal differs from TGP only in the domain of its judge
+                    _, xp, yp = draw_classes(probe_tables[bank.target if args.method == "oracle" else c], classes, args.probe_size, probe_gen)
+                elif args.method == "tgp_samedomain":
                     # roles() always puts the lower-index domain in A, so alternate A and B for balance
                     d = b if args.fix_sampling and (step // 3) % 2 else a
                     _, xp, yp = bank.sample(d, args.probe_size or B, probe_gen, exclude=batch_idx[d],
@@ -244,7 +273,8 @@ def train(args):
                     if step % args.diag_every == 0 and len(util) > 7:
                         oracle_rho.append(spearman(util, pure))
                 if args.log_oracle_rho and args.method != "oracle" and step % args.diag_every == 0 and len(util) > 7:
-                    g_target = probe_gradient(model, bank.clean[oracle_idx], bank.labels[oracle_idx])
+                    ref = oracle_idx[torch.isin(bank.labels[oracle_idx], classes)] if K else oracle_idx
+                    g_target = probe_gradient(model, bank.clean[ref], bank.labels[ref])
                     oracle_rho.append(spearman(util, pair_utilities(model, f[:n_ab].detach(), pairs, g_target, args.tau, y_den)))
                 if args.method == "l2rw":  # Ren et al.: keep only positive alignment, normalise, no floor/clip
                     pos = util.clamp(min=0)
@@ -277,7 +307,9 @@ def train(args):
             loss_con = pcl_loss(z, proxies, y, args.tau)
 
         elif args.method == "erm_target":
-            if finetune:
+            if K:  # exactly the labelled target images the perfect signal would see
+                _, xt, yt = draw_classes(probe_tables[bank.target], classes, args.probe_size, probe_gen)
+            elif finetune:
                 _, xt, yt = bank.sample(bank.target, 256, probe_gen, pool=oracle_idx)
             else:
                 xt, yt = bank.clean[oracle_idx], bank.labels[oracle_idx]

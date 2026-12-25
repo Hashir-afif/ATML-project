@@ -38,6 +38,7 @@ All numbers are target accuracy in %. Brackets are 95% intervals; one that inclu
 | **A** | **`confirm`: ERM, TGP and TGP-shuffled with full fine-tuning on five new seeds (60 runs)** | Was TGP's first place real or luck? | **You, on Kaggle** |
 | B | `dial`: target-label control, signal-quality dial, TGP against its shuffled version, all at lambda 1 (220 short runs) | Why does TGP fail? | Hashir's laptop, tonight |
 | C | `ft_oracle`: perfect against random weights with full fine-tuning (24 runs) | Does good weighting still matter there? | Hashir's laptop, running |
+| D | Office-Home with frozen features (280 short runs), see [OFFICE_HOME.md](OFFICE_HOME.md) | Does the PACS finding hold on a second dataset? | One Kaggle account, on the `office-home` branch |
 
 **Please don't run B yourself.** It needs one exact feature file that isn't in the repo. Rebuilding it gives a slightly different
 file on every machine, because it contains random image crops. Experiment A has no such problem.

@@ -20,6 +20,7 @@ IGNORE = {"out_dir", "features", "images", "device"}
 
 def main():
     jobs = [get_args(j) for j in run_fixes.build("confirm", "results/fixes")]
+    default = vars(get_args(["--method", "erm", "--target", "sketch"]))  # for options added after a zip was made
     done = set()
     for path in sorted(glob.glob("docs/results/fixes/confirm_shard_*.zip")):
         k = int(re.search(r"shard_(\d)", path).group(1))
@@ -31,7 +32,7 @@ def main():
                 key = (name, c["target"], c["seed"])
                 got.add(key)
                 bad += [(key, "not in this shard")] if key not in want else [
-                    (key, o, c.get(o), v) for o, v in want[key].items() if o not in IGNORE and c.get(o) != v]
+                    (key, o, c.get(o), v) for o, v in want[key].items() if o not in IGNORE and c.get(o, default[o]) != v]
         ok = got == set(want) and not bad
         print(f"shard {k}: {len(got)}/12 runs, {'OK' if ok else 'PROBLEM'}", *([] if ok else [sorted(set(want) - got), bad[:5]]))
         if ok:

@@ -1,0 +1,89 @@
+"""Run the whole Office-Home experiment on Kaggle (T4 x2):  python kaggle/run_officehome.py
+
+One account does all 280 runs, because they must share one feature file. In order: images, features, tests, 40 ERM runs, the safety
+check (stops here if class-balanced batches hurt ERM), 240 pair runs, tables. Writes officehome_frozen.zip and keeps the feature file.
+Finished steps and runs are skipped, so in an open session the same command continues.
+"""
+import argparse
+import glob
+import os
+import subprocess
+import sys
+import time
+import zipfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def sh(*cmd, check=True):
+    print("\n$ python " + " ".join(cmd), flush=True)
+    return subprocess.run([sys.executable, "-u", *cmd], cwd=ROOT, check=check).returncode
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default="/kaggle/working" if os.path.isdir("/kaggle/working") else ROOT)
+    ap.add_argument("--per_gpu", type=int, default=2, help="processes per GPU; these runs are small, so two fit easily")
+    ap.add_argument("--max_hours", type=float, default=8, help="start no new runs after this, so that the results are always saved")
+    ap.add_argument("--extra", nargs=argparse.REMAINDER, default=[], help="TEST ONLY: extra flags for tgp.train (put last)")
+    a = ap.parse_args()
+    start = time.time()
+    import torch
+    gpus = torch.cuda.device_count()
+    if not gpus:
+        raise SystemExit("No GPU. In the notebook: Settings -> Accelerator -> GPU T4 x2, then run again.")
+    print(f"{gpus} x {torch.cuda.get_device_name(0)}, torch {torch.__version__}", flush=True)
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-r", "requirements.txt"], cwd=ROOT, check=True)
+    feats = os.path.join(a.out, "officehome_resnet18_feats.pt")
+    if not os.path.exists(feats):
+        if not os.path.exists(os.path.join(ROOT, "data", "officehome_images.pt")):
+            sh("scripts/prepare_images.py", "--dataset", "officehome")
+        sh("scripts/prepare_officehome_feats.py", "--out", feats)
+    sh("-m", "pytest", "tests", "-q", "-p", "no:warnings")
+    res = os.path.join(a.out, "officehome_frozen")
+    pause = os.path.join(ROOT, "PAUSE")
+
+    def count():
+        return len(glob.glob(os.path.join(res, "**", "result.json"), recursive=True))
+
+    def phase(part, total):
+        n, t, before, procs = gpus * a.per_gpu, time.time(), count(), []
+        for k in range(n):
+            log = open(os.path.join(a.out, f"officehome_{part}_{k}.log"), "a")
+            cmd = [sys.executable, "-u", "scripts/run_officehome.py", "run", "--part", part, "--out", res, "--shard", f"{k}/{n}",
+                   "--extra", "--features", feats, *a.extra]
+            env = dict(os.environ, CUDA_VISIBLE_DEVICES=str(k % gpus), OMP_NUM_THREADS="1", MKL_NUM_THREADS="1")
+            procs.append(subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT))
+        print(f"\n{part}: {total} runs in {n} processes", flush=True)
+        shown = 0
+        while any(p.poll() is None for p in procs):
+            time.sleep(5)
+            if time.time() - start > a.max_hours * 3600 and not os.path.exists(pause):
+                print("time limit: finishing the current runs only", flush=True)
+                open(pause, "w").close()
+            done, spent = count() - before, (time.time() - t) / 60
+            if done and time.time() - shown > 300:
+                print(f"{done}/{total} runs, {spent:.0f} min so far, about {spent / done * (total - done):.0f} min left", flush=True)
+                shown = time.time()
+        codes = [p.returncode for p in procs]
+        print(f"{part}: {count() - before} runs in {(time.time() - t) / 60:.0f} min, exit codes {codes}", flush=True)
+        for k, c in enumerate(codes):
+            if c:
+                print(f"--- end of officehome_{part}_{k}.log\n" + "".join(open(os.path.join(a.out, f"officehome_{part}_{k}.log"), errors="replace").readlines()[-15:]))
+        return not any(codes)
+
+    ok = phase("erm", 40) and sh("scripts/run_officehome.py", "check", "--out", res, check=False) == 0 and phase("pairs", 240)
+    sh("scripts/run_officehome.py", "summary", "--out", res, check=False)
+    path = os.path.join(a.out, "officehome_frozen.zip")
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        for p in glob.glob(os.path.join(res, "**", "*"), recursive=True):
+            if os.path.isfile(p):
+                z.write(p, "results/officehome_frozen/" + os.path.relpath(p, res).replace(os.sep, "/"))
+    print(f"\n{count()} of 280 runs finished\nwrote {path}")
+    if not ok or count() != 280:
+        raise SystemExit("INCOMPLETE: send Hashir this log and the zip.")
+    print("COMPLETE. Send officehome_frozen.zip back.")
+
+
+if __name__ == "__main__":
+    main()

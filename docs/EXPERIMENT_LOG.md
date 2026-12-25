@@ -431,7 +431,10 @@ On average an unseen-domain probe predicts target usefulness better than a same-
 and it does not fade to zero. But the advantage is **not consistent** (positive in only 53-58% of runs) and comes
 mostly from Photo as target (late training 0.49 vs 0.12; Sketch 0.10 vs 0.04; Art 0.15 vs 0.16; Cartoon 0.04 vs
 0.06). Probing training images hid a small amount of signal (unseen_same - trained_same = +0.02 to +0.06 late).
-This **revises** the earlier "not transfer-specific" conclusion to "transfer-specific for some domain pairs".
+~~This **revises** the earlier "not transfer-specific" conclusion to "transfer-specific for some domain pairs".~~
+**Correction (2026-12-25):** the 12 (target, probe) setups are 6 mirrored pairs, because swapping target and probe trains on the same
+two domains. Averaged over all steps and over those 6 pairs the difference is +0.09 [-0.20, +0.37]: no clear difference, so step B does not show that the
+signal is transfer-specific.
 
 **Fine-tuning additions (before the corrected Kaggle runs):** `--ema_decay` (EMA of the weights, evaluated
 alongside the normal model; decay 0.999 fixed in advance) and `--save_model` (final model + EMA, fp16). Verified:
@@ -501,6 +504,7 @@ its gain may simply be target labels leaking in. We have no control for that her
 
 **Step G, corrected frozen comparison (`core_summary.txt`, 10 seeds, 400 runs):** all 10 variants lie between 64.40
 and 64.87. TGP 64.62, TGP-shuffled 64.70, gated TGP 64.53, gated shuffled 64.72. No clear difference.
+**Note:** this ran at lambda 0.03 (0.1 for PCL), where the pair loss is almost off, so it could hardly have shown a difference between methods.
 
 **Corrected fine-tuned comparison (`finetune_corrected_summary.txt`, 3 seeds, 96 runs, complete):** TGP 82.87, gated
 shuffled 82.45, TGP-shuffled 82.09, SupCon-hard 82.02, gated TGP 81.78, ERM 81.54, SupCon 81.40, L2RW 81.33. TGP is
@@ -520,3 +524,16 @@ backbone, but it varies a lot between checkpoints (Sketch: 0.48, -0.30, 0.77, 0.
 
 **Shard 3 correction:** Hashir's copy finished at 22:32 on 24 December, before it was restarted by mistake. All 19
 runs passed the checks.
+
+## 2026-12-25 (afternoon): from "our method" to an empirical study
+
+**Decision:** the project becomes a study of when gradient-based data weighting helps on an unseen domain and why it fails, with TGP as
+the main case. Overview, open questions and instructions: [EMPIRICAL_STUDY.md](../EMPIRICAL_STUDY.md), branch `empirical-study`.
+
+**New stages, fixed before any of their results:**
+- `dial` (frozen, lambda 1, half-target test, 5 seeds, 220 runs; Hashir's laptop): `erm_target` (ERM + cross-entropy on the labelled target
+  half that the perfect signal uses), signal quality 0, 0.1, 0.2, 0.4, 0.7 and 1, TGP and TGP-shuffled with their measured agreement with the
+  target utility, ERM and SupCon.
+- `confirm` (fine-tuned, new seeds 3-7, 60 runs; team, on Kaggle): ERM, TGP, TGP-shuffled. Judged on the new seeds only.
+
+The frozen stages need the original `data/pacs_resnet18_feats.pt`: `prepare_pacs.py` draws unseeded random crops, so a rebuilt file differs.

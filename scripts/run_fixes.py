@@ -9,6 +9,8 @@
     python scripts/run_fixes.py shortcut    do cross-domain pairs help when class and style are tied together?
     python scripts/run_fixes.py badpairs    40% wrong-class partners at lambda 1
     python scripts/run_fixes.py ft_oracle --shard 0/5     perfect signal vs noise with full fine-tuning
+    python scripts/run_fixes.py dial        analysis at lambda 1: signal quality against accuracy, and a target-label control
+    python scripts/run_fixes.py confirm --shard 0/5       fine-tuned ERM, TGP and TGP-shuffled on five NEW seeds
     python scripts/run_fixes.py finetune --shard 0/5      corrected fine-tuned comparison, 3 seeds
     python scripts/run_fixes.py <stage> --dry             count the runs only
     python scripts/run_fixes.py <stage> --summary         tables only
@@ -97,6 +99,16 @@ def build(stage, base):
                     "--diag_every", "50"]
         return [job(out, "oracle", t, s, 1.0, ft + TGP + ["--oracle_mix", m], "__lam1.0", n)
                 for s in range(3) for t in DOMAINS for n, m in (("perfect", "1"), ("noise", "0"))]
+    if stage == "dial":  # frozen, tested on half of the target; needs the original data/pacs_resnet18_feats.pt
+        x = NEG + ["--oracle_split", "--log_oracle_rho"]
+        dial = [("noise", "0"), ("mix0.1", "0.1"), ("mix0.2", "0.2"), ("mix0.4", "0.4"), ("mix0.7", "0.7"), ("perfect", "1")]
+        return [j for s in range(5) for t in DOMAINS for j in
+                [job(out, "erm", t, s, None, x)] + [job(out, v, t, s, 1.0, x) for v in ("supcon", "tgp", "tgp_shuffled", "erm_target")]
+                + [job(out, "oracle", t, s, 1.0, x + TGP + ["--oracle_mix", m], label=n) for n, m in dial]]
+    if stage == "confirm":  # the finetune stage on new seeds; seeds 0-2 suggested the question, so they do not count here
+        ft = NEG + ["--backbone", "resnet18", "--steps", "5000", "--eval_every", "500", "--diag_every", "50", "--ema_decay", "0.999"]
+        return [job(out, v, t, s, FT_LAMBDA.get(VARIANTS[v][2]), ft) for s in range(3, 8) for t in DOMAINS
+                for v in ("erm", "tgp", "tgp_shuffled")]
     if stage == "finetune":
         # matches scripts/finetune_sweep.py (the original 3-seed table): 5000 steps, eval every 500, diag every 50,
         # default lrs / weight decay. Added: EMA of the weights (decay fixed in advance, not tuned) and the final model.
@@ -153,6 +165,8 @@ def reference(stage, name):
     tag = name.split("__")[-1]
     if stage in ("lamsweep", "ft_oracle"):
         return "noise__" + tag
+    if stage == "dial":
+        return "noise"
     if stage == "shortcut":
         return "erm__" + tag
     if stage in ("corrupt", "badpairs"):
@@ -174,7 +188,7 @@ def summary(stage, base):
     # complete seeds only, averaged over the four folds: folds of one seed are not independent samples
     seeds = {n: {s: np.mean([a[(t, s)] for t in DOMAINS]) for s in {k[1] for k in a}
                  if all((t, s) in a for t in DOMAINS)} for n, a in acc.items()}
-    ref = {"lamsweep": "noise at the same lambda", "ft_oracle": "noise", "shortcut": "erm at the same keep level",
+    ref = {"lamsweep": "noise at the same lambda", "ft_oracle": "noise", "dial": "noise", "shortcut": "erm at the same keep level",
            "corrupt": "tgp at the same corruption", "badpairs": "tgp at the same corruption"}.get(stage, "tgp")
     print(f"\n{stage}: target accuracy at the best source-val checkpoint. diff = row minus "
           f"{ref}, 95% t-interval over "
@@ -196,6 +210,22 @@ def summary(stage, base):
         std = np.std(list(v.values()), ddof=1) if len(v) > 1 else float("nan")
         print(f"{n:<24}" + "".join(f"{x:>9.2f}" for x in fold)
               + f"{np.mean(fold):>8.2f}{min(fold):>8.2f}{std:>7.2f}{len(v):>7}   {text}")
+    if stage in ("dial", "confirm"):
+        print("\npre-specified comparisons, paired by seed, 95% t-interval")
+        for a, b in {"dial": [("perfect", "erm_target"), ("erm_target", "erm"), ("perfect", "noise"), ("tgp", "tgp_shuffled"), ("tgp", "noise")],
+                     "confirm": [("tgp", "erm"), ("tgp", "tgp_shuffled")]}[stage]:
+            both = sorted(set(seeds.get(a, {})) & set(seeds.get(b, {})))
+            if len(both) > 1:
+                d = np.array([seeds[a][s] - seeds[b][s] for s in both])
+                half = stats.t.ppf(0.975, len(d) - 1) * d.std(ddof=1) / len(d) ** 0.5
+                print(f"  {a} - {b}: {d.mean():+.2f} [{d.mean() - half:+.2f}, {d.mean() + half:+.2f}], {len(d)} seeds")
+    if stage == "dial":
+        print("\nagreement of the scores with the true target utility (Spearman, mean over training) and accuracy")
+        for n in ("noise", "mix0.1", "mix0.2", "mix0.4", "mix0.7", "perfect", "tgp", "tgp_shuffled"):
+            rho = [r.get("score_vs_oracle_rho", 1.0 if n == "perfect" else np.nan) for r in runs.get(n, {}).values()]
+            if rho and seeds.get(n):
+                print(f"  {n:<14} rho {np.nanmean(rho):+.2f}   accuracy {np.mean(list(seeds[n].values())):.2f}")
+        print("  (tgp_shuffled: rho of the scores before they are shuffled)")
     if stage == "oracle":
         print("\nsignal quality actually achieved (Spearman with the true target utility)")
         for n in sorted(n for n in runs if n.startswith("oracle__")):
@@ -213,7 +243,7 @@ def summary(stage, base):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("stage", choices=["tune", "oracle", "core", "corrupt", "original", "finetune", "lamsweep", "shortcut",
-                                      "badpairs", "ft_oracle"])
+                                      "badpairs", "ft_oracle", "dial", "confirm"])
     ap.add_argument("--base", default="results/fixes")
     ap.add_argument("--shard", default="0/1", help="i/n: run every n-th job, starting from i")
     ap.add_argument("--dry", action="store_true")

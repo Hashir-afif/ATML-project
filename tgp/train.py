@@ -12,6 +12,8 @@ with --fix_sampling):
   l2rw            baseline: pair-level Learning to Reweight (Ren et al. 2018) -- probe is a mixed batch
                   from all three source domains (no cross-domain transfer), weights relu(u) / mean, no floor/clip
   oracle          ANALYSIS ONLY: TGP with the probe taken from half of the target domain (needs --oracle_split)
+  erm_target      ANALYSIS ONLY: ERM + lam * cross-entropy on that same labelled half, i.e. what its labels are worth when
+                  used directly (needs --oracle_split)
 
 Each step the source roles rotate: domains (A, B) supply cross-domain pairs and C is the probe.
 The probe is part of source *training* data; selection uses only the source val split.
@@ -35,7 +37,7 @@ from .images import ImageBank
 from .model import AdapterNet, ResNetBackbone
 from .utility import pair_utilities, probe_gradient
 
-METHODS = ["erm", "supcon", "supcon_hard", "pcl", "tgp", "tgp_shuffled", "tgp_samedomain", "l2rw", "oracle"]
+METHODS = ["erm", "supcon", "supcon_hard", "pcl", "tgp", "tgp_shuffled", "tgp_samedomain", "l2rw", "oracle", "erm_target"]
 PAIR_METHODS = {"supcon", "supcon_hard", "tgp", "tgp_shuffled", "tgp_samedomain", "l2rw", "oracle"}
 TGP_METHODS = {"tgp", "tgp_shuffled", "tgp_samedomain", "l2rw", "oracle"}  # methods that score pairs by utility
 
@@ -80,6 +82,9 @@ def get_args(argv=None):
                     help="ANALYSIS ONLY: hide half the target domain for the oracle and test on the other half")
     ap.add_argument("--oracle_mix", type=float, default=1.0,
                     help="oracle signal quality: 1 = true target utility, 0 = pure noise")
+    ap.add_argument("--log_oracle_rho", action="store_true",
+                    help="ANALYSIS ONLY: also log how well this method's scores agree with the target utility (frozen, needs "
+                         "--oracle_split); training is unchanged")
     ap.add_argument("--shortcut", type=float, default=1.0,
                     help="fraction of each class kept outside its home domain (1 = normal data); use for ALL methods")
     ap.add_argument("--corrupt", type=float, default=0.0,
@@ -151,8 +156,10 @@ def train(args):
     perm_gen = torch.Generator(device=dev).manual_seed(args.seed + 20_000) if args.fix_sampling else gen
     corrupt_gen = torch.Generator(device=dev).manual_seed(args.seed + 30_000)
     probe_norm, oracle_rho = None, []
-    if args.method == "oracle" and not args.oracle_split:
-        raise ValueError("method 'oracle' needs --oracle_split, so that it is never tested on its own probe images")
+    if (args.method in ("oracle", "erm_target") or args.log_oracle_rho) and not args.oracle_split:
+        raise ValueError("method 'oracle' / 'erm_target' and --log_oracle_rho need --oracle_split, so that it is never tested on its own probe images")
+    if args.log_oracle_rho and finetune:
+        raise ValueError("--log_oracle_rho is only implemented for cached features")
     if args.oracle_split:
         perm = torch.randperm(len(bank.test_idx), generator=torch.Generator().manual_seed(12345)).to(dev)
         half = len(perm) // 2
@@ -236,6 +243,9 @@ def train(args):
                     util = args.oracle_mix * pure + (1 - args.oracle_mix ** 2) ** 0.5 * noise
                     if step % args.diag_every == 0 and len(util) > 7:
                         oracle_rho.append(spearman(util, pure))
+                if args.log_oracle_rho and args.method != "oracle" and step % args.diag_every == 0 and len(util) > 7:
+                    g_target = probe_gradient(model, bank.clean[oracle_idx], bank.labels[oracle_idx])
+                    oracle_rho.append(spearman(util, pair_utilities(model, f[:n_ab].detach(), pairs, g_target, args.tau, y_den)))
                 if args.method == "l2rw":  # Ren et al.: keep only positive alignment, normalise, no floor/clip
                     pos = util.clamp(min=0)
                     w = pos / pos.mean() if pos.sum() > 0 else torch.zeros_like(pos)
@@ -265,6 +275,13 @@ def train(args):
             z = F.normalize(model.proj(h), dim=1)
             proxies = F.normalize(model.proxy_proj(model.classifier.weight), dim=1)
             loss_con = pcl_loss(z, proxies, y, args.tau)
+
+        elif args.method == "erm_target":
+            if finetune:
+                _, xt, yt = bank.sample(bank.target, 256, probe_gen, pool=oracle_idx)
+            else:
+                xt, yt = bank.clean[oracle_idx], bank.labels[oracle_idx]
+            loss_con = F.cross_entropy(model.classifier(model.adapter(backbone_feats(xt))), yt)
 
         loss = loss_cls + args.lam * loss_con
         opt.zero_grad(set_to_none=True)

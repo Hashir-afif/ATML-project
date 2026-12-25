@@ -1,3 +1,5 @@
+> **Everything on this page is finished or dropped. The current experiment is in [EMPIRICAL_STUDY.md](EMPIRICAL_STUDY.md).**
+
 # Running the fine-tuned grid across 5 Kaggle accounts
 
 The frozen-backbone experiments and **all seed-0 fine-tuned runs** are done locally (see

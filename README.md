@@ -2,7 +2,8 @@
 
 ATML project (LUMS). Proposal: [ATML_Option_2_Transfer_Guided_Positives.pdf](ATML_Option_2_Transfer_Guided_Positives.pdf).
 
-**Start here:** [docs/EXPERIMENT_LOG.md](docs/EXPERIMENT_LOG.md) records every run, result and decision so far.
+**Start here:** [EMPIRICAL_STUDY.md](EMPIRICAL_STUDY.md) explains where the project stands and how to run the current experiment.
+[docs/EXPERIMENT_LOG.md](docs/EXPERIMENT_LOG.md) records every run, result and decision so far.
 
 **Question:** when weighting hard cross-domain positive pairs for contrastive alignment, is
 a *transfer* signal (does aligning this pair help classification on a different source

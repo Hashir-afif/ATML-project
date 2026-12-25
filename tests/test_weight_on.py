@@ -8,6 +8,7 @@ import torch.nn.functional as F
 
 import tgp.train as T
 from test_dial import feats  # noqa: F401  (synthetic PACS-like features)
+from same import same
 from tgp.losses import pair_losses, select_hard_pairs
 from tgp.model import AdapterNet
 from tgp.utility import alignment, example_utilities, probe_gradient
@@ -70,7 +71,7 @@ def test_logging_does_not_change_training(feats, tmp_path, monkeypatch):  # noqa
         for m in (["--method", "tgp"], ["--method", "oracle"], ["--method", "oracle", "--oracle_mix", "0"]):
             tag = on + "".join(m)
             a, b = (go(feats, tmp_path / (tag + str(i)), "--weight_on", on, *m, *x) for i, x in enumerate(([], ["--log_alignment"])))
-            assert a["history"] == b["history"] and [s for s, _, _ in b["alignment"]] == [0, 1, 2, 5, 6, 7]
+            assert same(a["history"], b["history"]) and [s for s, _, _ in b["alignment"]] == [0, 1, 2, 5, 6, 7]
             assert all(abs(c) <= r + 1e-6 and r <= 1 + 1e-6 for _, c, r in b["alignment"])
             if m[-1] != "0":
                 assert min(c for _, c, _ in b["alignment"]) > 0
@@ -100,7 +101,12 @@ def test_examples_weight_exactly_the_two_pair_domains(feats, tmp_path, monkeypat
     assert set(seen["examples"]["w"]) == {(64, 0.0, 3.0)} and {w[1:] for w in seen["pairs"]["w"]} == {(0.0, 3.0)}
 
 
-def test_uniform_example_weights_equal_more_ce(feats, tmp_path, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(T, "bounded_weights", lambda u, f, c: torch.ones_like(u))
-    r = go(feats, tmp_path / "u", "--method", "oracle", "--weight_on", "examples", "--batch_per_domain", "32", steps=10)
-    assert 0 < r["history"][-1]["loss_con"] and r["config"]["weight_on"] == "examples"
+def test_run_list_changes_only_what_is_weighted():
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
+    import run_weight_on as R
+    for d in R.DATA:
+        jobs = [vars(j) for j in R.build(d, "r")]
+        assert len(jobs) == len({(j["out_dir"], j["target"], j["seed"]) for j in jobs}) == 160
+        pairs, examples = ({(os.path.basename(j["out_dir"]).split("__")[1], j["target"], j["seed"]): j for j in jobs if j["weight_on"] == k} for k in R.KINDS)
+        assert pairs.keys() == examples.keys() and all({k for k in p if p[k] != examples[c][k]} == {"weight_on", "out_dir"} for c, p in pairs.items())

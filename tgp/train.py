@@ -169,6 +169,8 @@ def train(args):
     examples = args.weight_on == "examples"
     if (examples or args.log_alignment) and (args.method not in ("tgp", "tgp_shuffled", "oracle") or finetune or args.corrupt or args.score_every != 1):
         raise ValueError("--weight_on examples and --log_alignment need cached features and tgp, tgp_shuffled or oracle at every step")
+    if examples and args.log_oracle_rho:
+        raise ValueError("--log_oracle_rho scores pairs, not examples")
     if args.oracle_probe and (args.classes_per_batch or finetune):
         raise ValueError("--oracle_probe is for cached features without --classes_per_batch")
     K = args.classes_per_batch

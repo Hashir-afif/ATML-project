@@ -1,0 +1,53 @@
+officehome: target accuracy on half of the target, lambda 1, 160/160 runs
+
+weighted, judge                  art     clipart     product  real_world     avg  seeds
+pairs__perfect                 52.77       43.11       66.81       72.05   58.68      5
+pairs__perfect_alt             54.07       43.32       67.29       72.17   59.21      5
+pairs__tgp                     53.41       42.36       67.35       72.11   58.81      5
+pairs__noise                   53.39       42.35       67.50       72.25   58.87      5
+examples__perfect              53.66       43.37       68.05       73.17   59.56      5
+examples__perfect_alt          55.39       44.83       69.69       73.46   60.84      5
+examples__tgp                  53.05       42.82       67.39       72.60   58.96      5
+examples__noise                52.92       43.02       67.60       72.35   58.97      5
+
+MAIN COMPARISON: perfect - noise, paired by seed, 95% t-interval
+  pairs                  -0.19 [-0.90, +0.52], 5 seeds
+  examples               +0.59 [-0.16, +1.34], 5 seeds
+  examples minus pairs   +0.78 [+0.58, +0.98], 5 seeds
+
+other judge size: perfect_alt - noise, paired by seed, 95% t-interval
+  pairs                  +0.34 [-0.31, +0.98], 5 seeds
+  examples               +1.87 [+1.27, +2.46], 5 seeds
+  examples minus pairs   +1.53 [+0.98, +2.08], 5 seeds
+
+source judge: tgp - noise, paired by seed, 95% t-interval
+  pairs                  -0.07 [-0.35, +0.22], 5 seeds
+  examples               -0.01 [-0.76, +0.74], 5 seeds
+  examples minus pairs   +0.06 [-0.58, +0.70], 5 seeds
+
+cosine between the weighted gradient and the judge gradient, by step
+                              100      500     1000     2000     2900
+pairs__perfect              0.217    0.277    0.272    0.222    0.200
+pairs__perfect_alt          0.199    0.211    0.164    0.061    0.013
+pairs__tgp                  0.215    0.279    0.270    0.221    0.198
+pairs__noise                0.062    0.123    0.123    0.099    0.079
+examples__perfect           0.875    0.713    0.621    0.521    0.507
+examples__perfect_alt       0.441    0.380    0.303    0.168    0.076
+examples__tgp               0.862    0.699    0.612    0.504    0.479
+examples__noise             0.794    0.579    0.470    0.380    0.372
+
+reach: the best cosine any weights could give, by step
+                              100      500     1000     2000     2900
+pairs__perfect              0.372    0.458    0.457    0.429    0.417
+pairs__perfect_alt          0.387    0.459    0.425    0.354    0.344
+pairs__tgp                  0.372    0.444    0.435    0.409    0.396
+pairs__noise                0.386    0.476    0.478    0.449    0.434
+examples__perfect           0.936    0.821    0.754    0.700    0.700
+examples__perfect_alt       0.595    0.588    0.550    0.459    0.364
+examples__tgp               0.926    0.808    0.742    0.678    0.669
+examples__noise             0.938    0.826    0.766    0.719    0.713
+
+pairs__perfect: accuracy identical to perfect__lam1.0 in 20 of 20 runs
+pairs__noise: accuracy identical to noise__lam1.0 in 20 of 20 runs
+pairs__tgp: accuracy identical to tgp__lam1.0 in 20 of 20 runs
+pairs__perfect_alt: accuracy identical to perfect_full__lam1.0 in 20 of 20 runs

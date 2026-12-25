@@ -44,6 +44,23 @@ competing methods. Cosine and reach are logged at steps 100, 500, 1000, 2000 and
 We report everything, whatever comes out. If 1 fails, the pairs explanation is wrong. For 3, the settings share data and seeds, so the plot is
 descriptive: we do not claim a significance level.
 
+## Result on Office-Home (25 December, 160 of 160 runs)
+
+Full table: [weight_on_officehome_summary.txt](docs/results/weight_on_officehome_summary.txt). All 80 pair runs match the earlier Office-Home runs exactly.
+
+| Gain over random weights | Pairs | Examples | Examples minus pairs |
+|---|---|---|---|
+| **`perfect` (main comparison)** | -0.19 [-0.90, +0.52] | +0.59 [-0.16, +1.34] | **+0.78 [+0.58, +0.98]** |
+| `perfect_alt` (whole half) | +0.34 [-0.31, +0.98] | +1.87 [+1.27, +2.46] | +1.53 [+0.98, +2.08] |
+| `tgp` | -0.07 [-0.35, +0.22] | -0.01 [-0.76, +0.74] | +0.06 [-0.58, +0.70] |
+
+1. Prediction 1: the direction holds, the size is modest. Only the whole-half judge gives examples a gain clearly above 0.
+2. Prediction 2 is consistent with the data.
+3. Prediction 3 is not supported as stated. With examples, the judge with the lower cosine at step 100 (0.441 against 0.875) gives the larger gain, and random
+   weights already reach 0.794. Likely reason (found afterwards): the 128-image judge shares the batch's 8 classes, so almost any weighting points its way.
+
+PACS is still to come.
+
 ## Commands
 
 ```bash

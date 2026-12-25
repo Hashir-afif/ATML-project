@@ -12,3 +12,7 @@ __pycache__/
 docs/SUPERVISOR_SUMMARY.md
 docs/figures/
 PAUSE
+
+# headroom: downloaded data, features and run outputs
+headroom/cache/
+headroom/results*/

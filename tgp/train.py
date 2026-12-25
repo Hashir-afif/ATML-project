@@ -35,7 +35,7 @@ from .data import DATASETS, ClassTable, FeatureBank, add_shortcut, reserve_probe
 from .losses import bounded_weights, corrupt_pairs, gated_weights, pair_losses, pcl_loss, select_hard_pairs
 from .images import ImageBank
 from .model import AdapterNet, ResNetBackbone
-from .utility import pair_utilities, probe_gradient
+from .utility import alignment, example_utilities, pair_utilities, probe_gradient
 
 METHODS = ["erm", "supcon", "supcon_hard", "pcl", "tgp", "tgp_shuffled", "tgp_samedomain", "l2rw", "oracle", "erm_target"]
 PAIR_METHODS = {"supcon", "supcon_hard", "tgp", "tgp_shuffled", "tgp_samedomain", "l2rw", "oracle"}
@@ -80,6 +80,13 @@ def get_args(argv=None):
     ap.add_argument("--gate", action="store_true", help="TGP: let total contrastive weight follow the utilities")
     ap.add_argument("--oracle_split", action="store_true",
                     help="ANALYSIS ONLY: hide half the target domain for the oracle and test on the other half")
+    ap.add_argument("--oracle_probe", type=int, default=0,
+                    help="oracle without --classes_per_batch: judge of this many random labelled target images per step; 0 = all of them")
+    ap.add_argument("--weight_on", choices=["pairs", "examples"], default="pairs",
+                    help="examples: the extra loss is the weighted cross-entropy of the images of the two pair domains, not a pair loss. "
+                         "Same judge, usefulness rule and weight rule")
+    ap.add_argument("--log_alignment", action="store_true",
+                    help="log cosine(weighted gradient, judge gradient) and reach at 5 checkpoints; training is unchanged")
     ap.add_argument("--oracle_full", action="store_true",
                     help="with --classes_per_batch: oracle and erm_target use the whole labelled target half at every step, as on PACS")
     ap.add_argument("--oracle_mix", type=float, default=1.0,
@@ -120,6 +127,9 @@ def accuracy(model, bank, which, amp):
     return correct / total
 
 
+ALIGN_AT, ALIGN_STEPS = (100, 500, 1000, 2000, 2900), 12  # each checkpoint averages 12 steps: 4 full rotations of the judge domain
+
+
 def run_dir(args):
     name = args.method + (f"_{args.tag}" if args.tag else "")
     return os.path.join(args.out_dir, name, args.target, f"seed{args.seed}")
@@ -156,6 +166,11 @@ def train(args):
         raise ValueError("--probe_holdout needs --probe_size > 0")
     if args.shortcut < 1:
         add_shortcut(bank, args.shortcut)
+    examples = args.weight_on == "examples"
+    if (examples or args.log_alignment) and (args.method not in ("tgp", "tgp_shuffled", "oracle") or finetune or args.corrupt or args.score_every != 1):
+        raise ValueError("--weight_on examples and --log_alignment need cached features and tgp, tgp_shuffled or oracle at every step")
+    if args.oracle_probe and (args.classes_per_batch or finetune):
+        raise ValueError("--oracle_probe is for cached features without --classes_per_batch")
     K = args.classes_per_batch
     if K and (finetune or not args.fix_sampling or not args.probe_holdout or B % K or args.probe_size % K or not args.probe_size
               or args.method in ("tgp_samedomain", "l2rw")):
@@ -166,7 +181,7 @@ def train(args):
     probe_gen = torch.Generator(device=dev).manual_seed(args.seed + 10_000) if args.fix_sampling else gen
     perm_gen = torch.Generator(device=dev).manual_seed(args.seed + 20_000) if args.fix_sampling else gen
     corrupt_gen = torch.Generator(device=dev).manual_seed(args.seed + 30_000)
-    probe_norm, oracle_rho = None, []
+    probe_norm, oracle_rho, aligned = None, [], []
     if (args.method in ("oracle", "erm_target") or args.log_oracle_rho) and not args.oracle_split:
         raise ValueError("method 'oracle' / 'erm_target' and --log_oracle_rho need --oracle_split, so that it is never tested on its own probe images")
     if args.log_oracle_rho and finetune:
@@ -228,7 +243,10 @@ def train(args):
         if args.method in PAIR_METHODS:
             n_ab = 2 * B
             z = F.normalize(model.proj(h[:n_ab]), dim=1)
-            pairs, sim = select_hard_pairs(z, y[:n_ab], dom[:n_ab], a, b, args.max_pairs, args.pair_mode, gen)
+            if examples:  # item i is image i itself; the hardest-pair selection is not used
+                pairs, sim = torch.arange(n_ab, device=dev)[:, None].expand(-1, 2), torch.zeros(n_ab, device=dev)
+            else:
+                pairs, sim = select_hard_pairs(z, y[:n_ab], dom[:n_ab], a, b, args.max_pairs, args.pair_mode, gen)
             bad = torch.zeros(len(pairs), dtype=torch.bool, device=dev)
             if args.corrupt and len(pairs):
                 pairs, bad = corrupt_pairs(pairs, y[:n_ab], torch.arange(B, n_ab, device=dev), args.corrupt, corrupt_gen)
@@ -257,6 +275,8 @@ def train(args):
                 elif args.method == "oracle":
                     if finetune:
                         _, xp, yp = bank.sample(bank.target, 256, probe_gen, pool=oracle_idx)
+                    elif args.oracle_probe:
+                        _, xp, yp = bank.sample(bank.target, args.oracle_probe, probe_gen, pool=oracle_idx)
                     else:
                         xp, yp = bank.clean[oracle_idx], bank.labels[oracle_idx]
                 elif args.probe_size:
@@ -269,7 +289,10 @@ def train(args):
                 g_probe = probe_gradient(model, fp, yp)
                 if (step + 1) % args.eval_every == 0:
                     probe_norm = sum((g ** 2).sum() for g in g_probe.values()).sqrt().item()
-                util = pair_utilities(model, f[:n_ab].detach(), pairs, g_probe, args.tau, y_den)
+                if examples:
+                    util = example_utilities(model, f[:n_ab].detach(), y[:n_ab], g_probe)
+                else:
+                    util = pair_utilities(model, f[:n_ab].detach(), pairs, g_probe, args.tau, y_den)
                 if args.method == "oracle" and args.oracle_mix < 1:
                     pure = util / util.square().mean().sqrt().clamp_min(1e-12)
                     noise = torch.randn(len(util), generator=perm_gen, device=dev)
@@ -295,7 +318,10 @@ def train(args):
             else:
                 w = torch.ones(len(pairs), device=dev)
             if len(pairs):
-                loss_con = (w.detach() * pair_losses(z, pairs, args.tau, y_den)).mean()
+                item = (F.cross_entropy(logits[:n_ab], y[:n_ab], reduction="none") if examples else pair_losses(z, pairs, args.tau, y_den))
+                loss_con = (w.detach() * item).mean()
+                if args.log_alignment and any(s <= step < s + ALIGN_STEPS for s in ALIGN_AT):
+                    aligned.append((step, *alignment(model, item, w, g_probe)))
 
             if util is not None and step % args.diag_every == 0:
                 diag["step"].append(np.full(len(pairs), step))
@@ -365,6 +391,8 @@ def train(args):
             return {k: (v.half() if v.is_floating_point() else v).cpu() for k, v in m.state_dict().items()}
         torch.save({"model": half(model), "ema": half(ema) if ema is not None else None, "config": vars(args),
                     "step": args.steps}, os.path.join(out, "model.pt"))
+    if aligned:  # [step, cosine of the weighted gradient with the judge gradient, reach]
+        result["alignment"] = aligned
     if oracle_rho:
         result["score_vs_oracle_rho"] = float(np.nanmean(oracle_rho))
     if diag["step"]:

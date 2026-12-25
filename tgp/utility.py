@@ -50,6 +50,39 @@ def pair_utilities(model, x_pool, pairs, g_probe, tau, y=None):
     return u.detach()
 
 
+def example_utilities(model, x_pool, y_pool, g_probe):
+    """u_i = <grad CE_i, g_probe> on the adapter for every single example, with one JVP. The classifier is held fixed. Returns [N]."""
+    primals = {k: v.detach() for k, v in adapter_params(model).items()}
+
+    def losses_fn(p):
+        return F.cross_entropy(model.classifier(functional_call(model.adapter, p, (x_pool,))), y_pool, reduction="none")
+
+    was_training = model.training
+    model.eval()
+    with torch.no_grad():
+        _, u = jvp(losses_fn, (primals,), (g_probe,))
+    model.train(was_training)
+    return u.detach()
+
+
+def alignment(model, losses, weights, g_probe):
+    """(cosine, reach) of one weighted step against the judge gradient c, on the adapter.
+
+    losses: [P] item losses that still have their graph. cosine: between c and G = gradient of mean(weights * losses).
+    reach: |projection of c onto the span of ALL item gradients| / |c|, so no choice of weights can give a cosine above it.
+    """
+    params = list(adapter_params(model).values())
+    eye = torch.eye(len(losses), device=losses.device, dtype=losses.dtype)
+    grads = torch.autograd.grad(losses, params, grad_outputs=eye, is_grads_batched=True, retain_graph=True)
+    A = torch.cat([g.flatten(1) for g in grads], 1).detach().double()
+    c = torch.cat([g_probe[k].flatten() for k in adapter_params(model)]).double()
+    G = weights.detach().double() @ A
+    b, (lam, V) = A @ c, torch.linalg.eigh(A @ A.T)
+    keep = lam > 1e-9 * lam.max()
+    proj = ((V.T @ b)[keep].square() / lam[keep]).sum().sqrt()
+    return (G @ c / (G.norm() * c.norm()).clamp_min(1e-30)).item(), (proj / c.norm().clamp_min(1e-30)).item()
+
+
 def pair_utilities_explicit(model, x_pool, pairs, g_probe, tau, y=None):
     """Reference implementation: one backward per pair. Slow; used for testing only."""
     params = adapter_params(model)

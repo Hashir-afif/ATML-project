@@ -1,0 +1,18 @@
+erm_target_full__lam0.3       62.78    66.48    83.30    77.70    72.56   5 seeds
+erm_target_full__lam1.0       64.86    69.19    84.82    78.20    74.27   5 seeds
+noise__lam0.3                 54.10    43.11    68.17    72.79    59.54   5 seeds
+noise__lam1.0                 53.39    42.35    67.50    72.25    58.87   5 seeds
+perfect_full__lam0.3          54.70    43.77    67.74    72.57    59.70   5 seeds
+perfect_full__lam1.0          54.07    43.32    67.29    72.17    59.21   5 seeds
+
+lambda 0.3
+  perfect_full - noise             +0.15 [-0.48, +0.79], 5 seeds
+  perfect_full - erm_target_full   -12.87 [-13.39, -12.35], 5 seeds
+  perfect_full - perfect           +0.38 [-0.41, +1.17], 5 seeds
+  noise identical to the main experiment: 20 of 20 runs
+
+lambda 1.0
+  perfect_full - noise             +0.34 [-0.31, +0.98], 5 seeds
+  perfect_full - erm_target_full   -15.06 [-15.39, -14.72], 5 seeds
+  perfect_full - perfect           +0.53 [+0.10, +0.96], 5 seeds
+  noise identical to the main experiment: 20 of 20 runs

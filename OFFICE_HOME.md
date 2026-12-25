@@ -98,6 +98,21 @@ every step, exactly as on PACS. Everything else stays the same.
 - Clearly above 0: the smaller judge was the reason, and the PACS pattern does repeat with a strong enough judge.
 - Interval includes 0, or below 0: the smaller judge does not explain it. The difference between the datasets stands.
 
+### Result of the follow-up (25 December, 120 of 120 runs)
+
+Full table: [officehome_followup_summary.txt](docs/results/officehome_followup_summary.txt). The 40 repeated `noise` runs match the main experiment exactly.
+
+| Comparison | lambda 0.3 | lambda 1.0 |
+|---|---|---|
+| **`perfect_full` - random weights (main comparison)** | +0.15 [-0.48, +0.79] | +0.34 [-0.31, +0.98] |
+| `perfect_full` - `perfect` (whole half against 128 images) | +0.38 [-0.41, +1.17] | +0.53 [+0.10, +0.96] |
+| `perfect_full` - ordinary ERM (`erm_random`) | -0.20 [-0.80, +0.41] | -0.68 [-1.41, +0.05] |
+| `perfect_full` - `erm_target_full` | -12.87 [-13.39, -12.35] | -15.06 [-15.39, -14.72] |
+
+**By the rule fixed above, the smaller judge does not explain the missing gain.** The larger judge is at most slightly better, and even it does not
+clearly beat random weights. The intervals allow a gain of about 1 point at most, against 3.2 points on PACS. The same target images used openly for training add
+about 13 to 15 points more than using them as a judge.
+
 ## Running it again (only if the first run is lost)
 
 Kaggle notebook with GPU T4 x2, Internet on and the `GITHUB_TOKEN` secret (see [EMPIRICAL_STUDY.md](EMPIRICAL_STUDY.md), step 2), then Save & Run All:

@@ -5,6 +5,7 @@ import os
 import pytest
 import torch
 
+from same import same
 from tgp.train import get_args, run_dir, train
 
 
@@ -30,7 +31,7 @@ def go(feats, out, *extra):
 def test_logging_does_not_change_training(feats, tmp_path):
     a = go(feats, tmp_path / "a", "--method", "tgp", "--oracle_split")
     b = go(feats, tmp_path / "b", "--method", "tgp", "--oracle_split", "--log_oracle_rho")
-    assert a["history"] == b["history"] and "score_vs_oracle_rho" not in a and -1 <= b["score_vs_oracle_rho"] <= 1
+    assert same(a["history"], b["history"]) and "score_vs_oracle_rho" not in a and -1 <= b["score_vs_oracle_rho"] <= 1
 
 
 def test_target_control_needs_the_split_and_uses_the_labels(feats, tmp_path):
@@ -39,5 +40,5 @@ def test_target_control_needs_the_split_and_uses_the_labels(feats, tmp_path):
     erm = go(feats, tmp_path / "e", "--method", "erm", "--oracle_split")
     zero = go(feats, tmp_path / "z", "--method", "erm_target", "--oracle_split", "--lam", "0")
     ctrl = go(feats, tmp_path / "c", "--method", "erm_target", "--oracle_split")
-    assert [h["test"] for h in erm["history"]] == [h["test"] for h in zero["history"]]
+    assert same(*([{"test": h["test"], "loss_cls": h["loss_cls"]} for h in r["history"]] for r in (erm, zero)))
     assert ctrl["final_test"] > erm["final_test"] or ctrl["history"][-1]["loss_con"] < zero["history"][-1]["loss_con"]

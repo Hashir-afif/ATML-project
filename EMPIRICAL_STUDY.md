@@ -68,10 +68,10 @@ Put your name in this table (edit it on GitHub, on the `empirical-study` branch)
 | Shard | Person | Status |
 |---|---|---|
 | 0 | Hyder | Running |
-| 1 | Hyder | Running |
-| 2 | Hyder | Running |
-| 3 | Hyder | Running |
-| 4 | Hyder | Running |
+| 1 | Hyder | Complete |
+| 2 | Hyder | Complete |
+| 3 | Hyder | Complete |
+| 4 | Hyder | Complete |
 
 Each shard has 12 runs, about 2 hours on "T4 x2" (4 hours on a single T4). Kaggle's weekly 30 GPU-hours reset on
 **Saturday 26 December at 05:00**. All runs must be finished by the **evening of 27 December**.

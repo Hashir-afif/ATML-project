@@ -1,6 +1,6 @@
 # Does the oracle need correct pairs?
 
-**Status:** plan drafted on 25 December 2026, before the experiment sweep. Base branch `empirical-study` at `15f49af`.
+**Status:** complete. All five shards passed verification (160 runs). See the [results summary](docs/results/fixes/pair_content_summary.md). The plan was drafted on 25 December 2026 from `empirical-study` at `15f49af`.
 
 ## Why
 
@@ -76,11 +76,11 @@ Each shard has two complete seeds, four held-out styles, and four conditions per
 
 | Shard | Seeds | Person | Status |
 |---|---|---|---|
-| 0 | 20, 25 | Hyder | Running |
-| 1 | 21, 26 | Hyder | Waiting for GPU slot |
-| 2 | 22, 27 | Hyder | Running |
-| 3 | 23, 28 | Hyder | Running |
-| 4 | 24, 29 | Hyder | Running |
+| 0 | 20, 25 | Hyder | Complete |
+| 1 | 21, 26 | Hyder | Complete |
+| 2 | 22, 27 | Hyder | Complete |
+| 3 | 23, 28 | Hyder | Complete |
+| 4 | 24, 29 | Hyder | Complete |
 
 Use a Git checkout of `pair-content`, install `requirements.txt`, and supply the original feature file and the SHA-256
 confirmed by the owner of the lambda-sweep cache. Set `PACS_FEATURES` to the file path and `PACS_FEATURE_SHA256` to that hash.

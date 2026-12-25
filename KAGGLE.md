@@ -80,7 +80,7 @@ python scripts/aggregate.py --results results/finetune_resnet18
 
 ---
 
-# Office-Home (second dataset): shards 2, 3, 4 needed
+# Office-Home (second dataset): DROPPED on 25 Dec, please do not run shards 2-4
 
 **The PACS grid is complete** (96 runs; see `docs/results/finetune_final_summary.md`). We are adding
 **Office-Home** (65 classes; domains Art, Clipart, Product, Real World) to test whether the conclusions
@@ -117,7 +117,7 @@ push `officehome_shard_<N>.zip` to **`docs/results/`** (git pull first, commit o
 
 ---
 
-# CORRECTED fine-tuned comparison (code-review fixes): 96 runs, 5 shards  <-- current priority
+# CORRECTED fine-tuned comparison (code-review fixes): 96 runs, 5 shards (COMPLETE, 25 Dec)
 
 A code review found six problems in the original pipeline (see `docs/EXPERIMENT_LOG.md`, 2026-12-24). The fixed
 code is on the **`probe-and-loss-fixes` branch**. This grid reruns the fine-tuned PACS comparison with the fixes on
@@ -132,7 +132,7 @@ Shards: 20 / 19 / 19 / 19 / 19 runs, ~4.5 h each on a T4.
 | 0 | Hashir (Kaggle) - done, verified |
 | 1 | Hashir (Kaggle) - done, verified |
 | 2 | Hashir (Kaggle) - done, verified, used; Hyder also ran it - identical (19/19) |
-| 3 | Hyder (Kaggle, running); duplicate copy also running on Hashir's account |
+| 3 | Hashir (Kaggle) - done, verified |
 | 4 | Bilal (Kaggle) - done, verified |
 
 Claim a shard (pull, edit this table, push). Same Kaggle setup as above (GPU T4, Internet on, `GITHUB_TOKEN`).

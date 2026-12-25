@@ -1,0 +1,18 @@
+
+oracle: target accuracy at the best source-val checkpoint. diff = row minus tgp, 95% t-interval over seeds
+variant                   art_pai  cartoon    photo   sketch     avg   worst    std  seeds   diff
+supcon                      68.11    54.80    96.29    42.80   65.50   42.80   1.03      5   +0.72 [-0.17, +1.62]
+oracle__gate                67.52    53.70    96.00    44.37   65.40   44.37   1.11      5   +0.62 [-0.48, +1.73]
+erm                         67.95    52.87    96.12    44.60   65.38   44.60   0.65      5   +0.61 [-0.13, +1.35]
+oracle__mix0.25             67.54    53.96    96.19    42.64   65.08   42.64   1.18      5   +0.31 [-0.40, +1.02]
+oracle__mix1.0              67.48    53.07    96.46    43.26   65.07   43.26   0.65      5   +0.29 [-0.74, +1.32]
+oracle__mix0.5              67.32    53.11    96.22    43.13   64.95   43.13   1.62      5   +0.17 [-1.10, +1.44]
+oracle__mix0.0              67.34    53.11    95.71    43.31   64.87   43.31   1.02      5   +0.09 [-0.72, +0.90]
+tgp                         67.25    53.55    95.98    42.32   64.77   42.32   1.04      5   
+
+signal quality actually achieved (Spearman with the true target utility)
+  oracle__gate: 1.00
+  oracle__mix0.0: 0.00
+  oracle__mix0.25: 0.19
+  oracle__mix0.5: 0.37
+  oracle__mix1.0: 1.00

@@ -1,0 +1,18 @@
+
+badpairs: target accuracy at the best source-val checkpoint. diff = row minus tgp at the same corruption, 95% t-interval over seeds
+variant                   art_pai  cartoon    photo   sketch     avg   worst    std  seeds   diff
+tgp_gate__bad0.0            69.51    51.11    96.25    45.97   65.71   45.97   0.93      3   +1.52 [-1.51, +4.54]
+tgp_shuffled__bad0.0        69.16    53.19    95.85    43.91   65.53   43.91   1.60      3   +1.33 [+0.25, +2.41]
+supcon__bad0.0              69.87    51.66    95.53    42.44   64.88   42.44   0.14      3   +0.68 [-2.70, +4.06]
+supcon_hard__bad0.0         68.21    52.25    95.61    42.00   64.52   42.00   0.53      3   +0.32 [-1.43, +2.07]
+tgp__bad0.0                 69.65    49.30    95.83    42.00   64.20   42.00   1.22      3   
+tgp_gate__bad0.4            70.31    52.13    96.03    42.26   65.18   42.26   0.34      3   +0.53 [-0.18, +1.24]
+supcon_hard__bad0.4         69.86    53.75    95.55    40.83   65.00   40.83   0.58      3   +0.34 [-1.24, +1.92]
+tgp_shuffled__bad0.4        70.36    51.75    95.67    42.05   64.96   42.05   0.91      3   +0.30 [-0.93, +1.53]
+tgp__bad0.4                 69.50    51.09    95.69    42.34   64.66   42.34   0.41      3   
+supcon__bad0.4              68.77    51.49    95.67    41.77   64.42   41.77   0.51      3   -0.23 [-0.54, +0.07]
+
+catching wrong-class partners (AUROC, 0.5 = chance) and their weight relative to the average pair
+  tgp__bad0.4              low utility 0.51   high distance 0.85   weight 0.89
+  tgp_gate__bad0.4         low utility 0.53   high distance 0.87   weight 0.80
+  tgp_shuffled__bad0.4     low utility 0.55   high distance 0.88   weight 1.00

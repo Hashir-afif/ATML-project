@@ -1,0 +1,12 @@
+EMA vs normal weights, 96 runs. Checkpoint chosen on source validation for each.
+variant                runs   normal     EMA    diff  EMA wins
+erm                      12    81.54   82.07   +0.53     8/12
+l2rw                     12    81.33   82.02   +0.68     7/12
+supcon                   12    81.40   81.99   +0.59     7/12
+supcon_hard              12    82.02   82.85   +0.83     9/12
+tgp                      12    82.87   82.68   -0.19     6/12
+tgp_gate                 12    81.78   81.82   +0.04     6/12
+tgp_gate_shuffled        12    82.45   82.78   +0.33     7/12
+tgp_shuffled             12    82.09   82.14   +0.05     7/12
+ALL                      96    81.94   82.29   +0.36    57/96
+mean over 12 (target, seed) cells: +0.36, 95% interval [-0.08, +0.79]

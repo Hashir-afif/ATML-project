@@ -1,0 +1,9 @@
+
+original: target accuracy at the best source-val checkpoint. diff = row minus tgp, 95% t-interval over seeds
+variant                   art_pai  cartoon    photo   sketch     avg   worst    std  seeds   diff
+tgp_shuffled                68.99    53.63    95.51    42.39   65.13   42.39   0.78      5   +0.09 [-1.24, +1.42]
+supcon                      68.92    53.16    95.63    42.65   65.09   42.65   0.73      5   +0.04 [-1.02, +1.11]
+tgp                         69.03    52.95    95.70    42.49   65.04   42.49   0.70      5   
+supcon_hard                 69.36    52.86    95.50    42.30   65.00   42.30   0.84      5   -0.04 [-1.26, +1.18]
+tgp_samedomain              69.11    52.35    95.89    42.07   64.86   42.07   0.55      5   -0.19 [-0.77, +0.39]
+l2rw                        68.99    51.60    95.53    41.40   64.38   41.40   0.44      5   -0.66 [-1.21, -0.11]

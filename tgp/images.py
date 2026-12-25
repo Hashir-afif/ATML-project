@@ -80,6 +80,7 @@ class ImageBank:
             self.images = self.images.pin_memory()
         self.labels = blob["labels"].to(device)
         domains, is_val = blob["domains"], blob["is_val"]
+        self.domains = domains
         self.train_idx = {d: torch.where((domains == d) & ~is_val)[0].to(device) for d in self.sources}
         self.val_idx = torch.where(torch.isin(domains, torch.tensor(self.sources)) & is_val)[0].to(device)
         self.test_idx = torch.where(domains == self.target)[0].to(device)

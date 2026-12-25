@@ -5,6 +5,10 @@
     python scripts/run_fixes.py core        corrected frozen comparison, 10 seeds
     python scripts/run_fixes.py corrupt     20% and 40% wrong-class partners
     python scripts/run_fixes.py original    old SupCon denominator with fixed sampling, 5 seeds
+    python scripts/run_fixes.py lamsweep    does a perfect signal help once the pair loss is strong enough to matter?
+    python scripts/run_fixes.py shortcut    do cross-domain pairs help when class and style are tied together?
+    python scripts/run_fixes.py badpairs    40% wrong-class partners at lambda 1
+    python scripts/run_fixes.py ft_oracle --shard 0/5     perfect signal vs noise with full fine-tuning
     python scripts/run_fixes.py finetune --shard 0/5      corrected fine-tuned comparison, 3 seeds
     python scripts/run_fixes.py <stage> --dry             count the runs only
     python scripts/run_fixes.py <stage> --summary         tables only
@@ -47,9 +51,9 @@ OLD_LAMBDA = {"supcon": 0.25, "supcon_hard": 0.5, "pcl": 0.25, "l2rw": 0.25, "tg
 FT_LAMBDA = {"supcon": 0.25, "supcon_hard": 0.1, "pcl": 0.1, "l2rw": 0.25, "tgp": 0.1, "tgp_gate": 0.1}
 
 
-def job(out, name, target, seed, lam=None, extra=(), tag=""):
+def job(out, name, target, seed, lam=None, extra=(), tag="", label=None):
     method, flags, _ = VARIANTS.get(name, (name, [], None))
-    argv = ["--method", method, "--target", target, "--seed", str(seed), "--out_dir", os.path.join(out, name + tag)]
+    argv = ["--method", method, "--target", target, "--seed", str(seed), "--out_dir", os.path.join(out, (label or name) + tag)]
     return argv + FIX + flags + (["--lam", str(lam)] if lam is not None else []) + list(extra)
 
 
@@ -70,6 +74,29 @@ def build(stage, base):
         return [job(out, v, t, s, OLD_LAMBDA[VARIANTS[v][2]]) for v in
                 ("supcon", "supcon_hard", "l2rw", "tgp", "tgp_shuffled", "tgp_samedomain")
                 for t in DOMAINS for s in range(5)]
+    if stage == "lamsweep":  # tested on half of the target, like the oracle stage
+        split = NEG + ["--oracle_split"]
+        oracle = {"noise": ["--oracle_mix", "0"], "perfect": ["--oracle_mix", "1"], "perfect_gate": ["--gate"]}
+        return [j for lam in (1.0, 0.3, 3.0) for s in range(3) for t in DOMAINS for j in
+                [job(out, "oracle", t, s, lam, split + TGP + x, f"__lam{lam}", n) for n, x in oracle.items()]
+                + [job(out, v, t, s, lam, split, f"__lam{lam}") for v in ("supcon", "tgp", "tgp_gate")]]
+    if stage == "shortcut":  # lambdas fixed in advance; all of them are reported
+        jobs = []
+        for keep in (1.0, 0.1, 0.3, 0.05):
+            x, tag = NEG + ["--shortcut", str(keep)], f"__keep{keep}"
+            jobs += [job(out, "erm", t, s, None, x, tag) for s in range(5) for t in DOMAINS]
+            jobs += [job(out, "supcon", t, s, lam, x, tag, f"supcon-lam{lam}")
+                     for lam in (0.25, 1.0, 3.0) for s in range(5) for t in DOMAINS]
+        return jobs + [job(out, v, t, s, 1.0, NEG + ["--shortcut", str(keep)], f"__keep{keep}", f"{v}-lam1.0")
+                       for keep in (0.1, 1.0) for s in range(3) for t in DOMAINS for v in ("tgp", "tgp_shuffled")]
+    if stage == "badpairs":
+        return [job(out, v, t, s, 1.0, NEG + ["--corrupt", q], f"__bad{q}") for s in range(3) for t in DOMAINS
+                for q in ("0.4", "0.0") for v in ("supcon", "supcon_hard", "tgp", "tgp_shuffled", "tgp_gate")]
+    if stage == "ft_oracle":
+        ft = NEG + ["--oracle_split", "--backbone", "resnet18", "--steps", "5000", "--eval_every", "500",
+                    "--diag_every", "50"]
+        return [job(out, "oracle", t, s, 1.0, ft + TGP + ["--oracle_mix", m], "__lam1.0", n)
+                for s in range(3) for t in DOMAINS for n, m in (("perfect", "1"), ("noise", "0"))]
     if stage == "finetune":
         # matches scripts/finetune_sweep.py (the original 3-seed table): 5000 steps, eval every 500, diag every 50,
         # default lrs / weight decay. Added: EMA of the weights (decay fixed in advance, not tuned) and the final model.
@@ -121,23 +148,45 @@ def write_lambdas(base):
         json.dump(best, f, indent=1)
 
 
+def reference(stage, name):
+    """The row each variant is compared with: always at the same lambda / corruption / shortcut level."""
+    tag = name.split("__")[-1]
+    if stage in ("lamsweep", "ft_oracle"):
+        return "noise__" + tag
+    if stage == "shortcut":
+        return "erm__" + tag
+    if stage in ("corrupt", "badpairs"):
+        return "tgp__" + tag
+    return "tgp"
+
+
 def summary(stage, base):
     runs = load(os.path.join(base, stage))
+    if stage == "lamsweep":  # add the lambda 0.03 runs of the oracle stage (same test images), seeds 0-2 only
+        old = load(os.path.join(base, "oracle"))
+        for new, name in (("erm", "erm"), ("supcon__lam0.03", "supcon"), ("tgp__lam0.03", "tgp"),
+                          ("perfect__lam0.03", "oracle__mix1.0"), ("noise__lam0.03", "oracle__mix0.0"),
+                          ("perfect_gate__lam0.03", "oracle__gate")):
+            lams = {r["config"]["lam"] for r in old.get(name, {}).values()}
+            if name == "erm" or lams == {0.03}:
+                runs[new] = {k: r for k, r in old.get(name, {}).items() if k[1] < 3}
     acc = {n: {k: 100 * r["test_at_best_val"] for k, r in rs.items()} for n, rs in runs.items()}
     # complete seeds only, averaged over the four folds: folds of one seed are not independent samples
     seeds = {n: {s: np.mean([a[(t, s)] for t in DOMAINS]) for s in {k[1] for k in a}
                  if all((t, s) in a for t in DOMAINS)} for n, a in acc.items()}
-    ref = "tgp__bad0.4" if stage == "corrupt" else "tgp"
+    ref = {"lamsweep": "noise at the same lambda", "ft_oracle": "noise", "shortcut": "erm at the same keep level",
+           "corrupt": "tgp at the same corruption", "badpairs": "tgp at the same corruption"}.get(stage, "tgp")
     print(f"\n{stage}: target accuracy at the best source-val checkpoint. diff = row minus "
-          f"{'tgp at the same corruption' if stage == 'corrupt' else ref}, 95% t-interval over "
+          f"{ref}, 95% t-interval over "
           f"seeds\n{'variant':<24}" + "".join(f"{t[:7]:>9}" for t in DOMAINS) + f"{'avg':>8}{'worst':>8}{'std':>7}"
           f"{'seeds':>7}   diff")
-    for n in sorted(seeds, key=lambda n: -np.mean(list(seeds[n].values()) or [0])):
+    grouped = stage in ("lamsweep", "shortcut", "corrupt", "badpairs")
+    for n in sorted(seeds, key=lambda n: (n.split("__")[-1] if grouped else "", -np.mean(list(seeds[n].values()) or [0]))):
         v = seeds[n]
         if not v:
             print(f"{n:<24}  no complete seed yet")
             continue
-        r = ref.split("__")[0] + "__" + n.split("__")[1] if stage == "corrupt" and "__" in n else ref
+        r = reference(stage, n)
         fold = [np.mean([acc[n][(t, s)] for s in v]) for t in DOMAINS]
         text, both = "", sorted(set(v) & set(seeds.get(r, {})))
         if n != r and len(both) > 1:
@@ -151,11 +200,11 @@ def summary(stage, base):
         print("\nsignal quality actually achieved (Spearman with the true target utility)")
         for n in sorted(n for n in runs if n.startswith("oracle__")):
             print(f"  {n}: {np.mean([r.get("score_vs_oracle_rho", 1.0) for r in runs[n].values()]):.2f}")
-    if stage == "corrupt":
+    if stage in ("corrupt", "badpairs"):
         print("\ncatching wrong-class partners (AUROC, 0.5 = chance) and their weight relative to the average pair")
         for n in sorted(runs):
             d = [r["diag_summary"] for r in runs[n].values() if "diag_summary" in r]
-            if d:
+            if d and d[0]["auroc_bad_low_utility"] is not None:
                 print(f"  {n:<24} low utility {np.mean([x['auroc_bad_low_utility'] for x in d]):.2f}   high distance "
                       f"{np.mean([x['auroc_bad_high_distance'] for x in d]):.2f}   weight "
                       f"{np.mean([x['weight_on_bad_pairs'] for x in d]):.2f}")
@@ -163,7 +212,8 @@ def summary(stage, base):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("stage", choices=["tune", "oracle", "core", "corrupt", "original", "finetune"])
+    ap.add_argument("stage", choices=["tune", "oracle", "core", "corrupt", "original", "finetune", "lamsweep", "shortcut",
+                                      "badpairs", "ft_oracle"])
     ap.add_argument("--base", default="results/fixes")
     ap.add_argument("--shard", default="0/1", help="i/n: run every n-th job, starting from i")
     ap.add_argument("--dry", action="store_true")

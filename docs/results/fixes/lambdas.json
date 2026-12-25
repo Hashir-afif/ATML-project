@@ -1,0 +1,8 @@
+{
+ "supcon": 0.03,
+ "supcon_hard": 0.03,
+ "pcl": 0.1,
+ "l2rw": 0.03,
+ "tgp": 0.03,
+ "tgp_gate": 0.03
+}

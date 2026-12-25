@@ -1,0 +1,65 @@
+
+== Overall: Spearman with oracle (rho_*) and top-25% precision (prec_*); base rate = oracle_frac_pos ==
+                  mean  std_over_seeds
+rho_tgp_p128     0.179           0.005
+rho_tgp_fullC    0.211           0.031
+rho_cos_fullC    0.196           0.023
+rho_samedomain   0.223           0.028
+rho_mixed_src    0.251           0.018
+rho_hardness     0.019           0.021
+rho_random       0.005           0.003
+prec_tgp_p128    0.620           0.009
+prec_tgp_fullC   0.633           0.025
+prec_cos_fullC   0.635           0.022
+prec_samedomain  0.639           0.023
+prec_mixed_src   0.654           0.015
+prec_hardness    0.539           0.016
+prec_random      0.546           0.011
+oracle_frac_pos  0.545           0.008
+== Spearman with oracle, by held-out target ==
+              rho_tgp_p128  rho_tgp_fullC  rho_cos_fullC  rho_samedomain  rho_mixed_src  rho_hardness  rho_random
+target                                                                                                           
+art_painting         0.342          0.411          0.371           0.396          0.514         0.004       0.000
+cartoon              0.101          0.148          0.146           0.168          0.300         0.045       0.008
+photo                0.270          0.294          0.273           0.311          0.327         0.080       0.002
+sketch               0.004         -0.010         -0.006           0.018         -0.136        -0.051       0.008
+== Spearman with oracle, by training step ==
+      rho_tgp_p128  rho_tgp_fullC  rho_cos_fullC  rho_samedomain  rho_mixed_src  rho_hardness  rho_random
+step                                                                                                     
+100          0.387          0.442          0.422           0.437          0.540         0.008       0.005
+500          0.246          0.281          0.252           0.263          0.363         0.016       0.011
+1000         0.240          0.298          0.260           0.296          0.382         0.063      -0.001
+1500         0.160          0.228          0.219           0.253          0.247         0.053      -0.004
+2000         0.034          0.052          0.048           0.078         -0.024        -0.014       0.004
+3000         0.009         -0.039         -0.026           0.013         -0.001        -0.011       0.013
+== Share of hard pairs that help the target, by step ==
+      oracle_frac_pos
+step                 
+100             0.554
+500             0.565
+1000            0.585
+1500            0.573
+2000            0.505
+3000            0.488
+== Same pairs, probe from each source domain, by held-out target ==
+              rho_probe_art_painting  rho_probe_cartoon  rho_probe_photo  rho_probe_sketch
+target                                                                                    
+art_painting                     NaN              0.318            0.380             0.501
+cartoon                        0.152                NaN           -0.010             0.327
+photo                          0.397              0.310              NaN             0.194
+sketch                        -0.099             -0.163            0.267               NaN
+== Spearman with oracle, by (target, probe domain) ==
+                           rho_tgp_p128  rho_tgp_fullC  rho_cos_fullC  rho_samedomain  rho_mixed_src  rho_hardness  rho_random
+target       probe                                                                                                            
+art_painting cartoon              0.288          0.318          0.282           0.414          0.508        -0.022       0.005
+             photo                0.274          0.362          0.354           0.415          0.508        -0.065      -0.012
+             sketch               0.466          0.554          0.476           0.360          0.525         0.098       0.008
+cartoon      art_painting         0.153          0.155          0.132           0.218          0.347         0.091       0.011
+             photo               -0.068          0.006          0.018           0.231          0.308        -0.010       0.005
+             sketch               0.219          0.282          0.287           0.054          0.245         0.053       0.009
+photo        art_painting         0.349          0.388          0.367           0.267          0.302         0.108       0.005
+             cartoon              0.270          0.290          0.284           0.297          0.302         0.068       0.010
+             sketch               0.190          0.203          0.168           0.368          0.377         0.063      -0.008
+sketch       art_painting        -0.088         -0.123         -0.076           0.050         -0.182        -0.075      -0.002
+             cartoon             -0.071         -0.133         -0.120           0.135         -0.078        -0.055       0.015
+             photo                0.170          0.226          0.178          -0.131         -0.149        -0.022       0.011

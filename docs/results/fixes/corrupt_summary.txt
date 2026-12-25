@@ -1,0 +1,25 @@
+
+corrupt: target accuracy at the best source-val checkpoint. diff = row minus tgp at the same corruption, 95% t-interval over seeds
+variant                   art_pai  cartoon    photo   sketch     avg   worst    std  seeds   diff
+tgp_shuffled__bad0.2        67.59    53.03    95.33    44.22   65.04   44.22   0.77      5   +0.44 [+0.09, +0.78]
+supcon_hard__bad0.2         68.62    53.49    95.23    42.40   64.94   42.40   0.99      5   +0.33 [-0.81, +1.47]
+supcon__bad0.2              68.22    53.69    95.53    42.01   64.86   42.01   0.83      5   +0.26 [-0.32, +0.83]
+tgp__bad0.2                 67.96    52.67    95.27    42.52   64.60   42.52   0.57      5   
+tgp_gate__bad0.2            67.79    52.80    95.45    42.14   64.54   42.14   0.94      5   -0.06 [-0.94, +0.82]
+l2rw__bad0.2                67.27    52.69    95.50    41.23   64.17   41.23   0.73      5   -0.43 [-0.93, +0.06]
+supcon__bad0.4              67.95    53.40    95.54    44.81   65.43   44.81   1.14      5   +0.87 [-0.28, +2.02]
+tgp_shuffled__bad0.4        67.79    52.90    95.56    43.36   64.90   43.36   1.21      5   +0.35 [-0.28, +0.97]
+supcon_hard__bad0.4         68.26    53.76    95.40    42.04   64.87   42.04   1.41      5   +0.31 [-0.80, +1.42]
+tgp_gate__bad0.4            67.89    53.91    95.28    42.35   64.86   42.35   0.89      5   +0.30 [-0.78, +1.38]
+l2rw__bad0.4                68.43    53.16    95.35    41.65   64.65   41.65   0.99      5   +0.09 [-0.57, +0.75]
+tgp__bad0.4                 67.64    53.75    95.60    41.24   64.56   41.24   0.96      5   
+
+catching wrong-class partners (AUROC, 0.5 = chance) and their weight relative to the average pair
+  l2rw__bad0.2             low utility 0.54   high distance 0.93   weight 1.01
+  l2rw__bad0.4             low utility 0.54   high distance 0.92   weight 0.90
+  tgp__bad0.2              low utility 0.53   high distance 0.93   weight 1.11
+  tgp__bad0.4              low utility 0.53   high distance 0.93   weight 0.99
+  tgp_gate__bad0.2         low utility 0.53   high distance 0.93   weight 0.94
+  tgp_gate__bad0.4         low utility 0.53   high distance 0.92   weight 0.88
+  tgp_shuffled__bad0.2     low utility 0.53   high distance 0.94   weight 1.00
+  tgp_shuffled__bad0.4     low utility 0.54   high distance 0.93   weight 1.00

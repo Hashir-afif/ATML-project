@@ -24,6 +24,7 @@ class FeatureBank:
         self.labels = blob["labels"].to(device)
         domains, is_val = blob["domains"], blob["is_val"]
         self.num_views = self.aug.shape[1]
+        self.domains = domains
 
         self.train_idx = {d: torch.where((domains == d) & ~is_val)[0].to(device) for d in self.sources}
         self.val_idx = torch.where(torch.isin(domains, torch.tensor(self.sources)) & is_val)[0].to(device)
@@ -41,6 +42,27 @@ class FeatureBank:
     def eval_set(self, which):
         idx = self.val_idx if which == "val" else self.test_idx
         return self.clean[idx], self.labels[idx]
+
+
+def add_shortcut(bank, keep, seed=54321):
+    """Tie classes to domains: class k has home domain sources[k % 3]; elsewhere only a `keep` fraction stays.
+
+    Applied to source train AND source val, so selection never sees balanced data. The kept images are nested
+    (keep=0.05 is a subset of keep=0.1) and identical for every method and seed. The target is untouched.
+    """
+    n = len(bank.labels)
+    luck = torch.rand(n, generator=torch.Generator().manual_seed(seed)).to(bank.labels.device)
+    home = torch.tensor(bank.sources, device=bank.labels.device)[bank.labels % len(bank.sources)]
+    domain = torch.full((n,), -1, device=bank.labels.device)
+    for d in bank.sources:
+        domain[bank.train_idx[d]] = d
+    if (domain[bank.val_idx] >= 0).any():
+        raise ValueError("source val overlaps source train")
+    domain[bank.val_idx] = bank.domains.to(domain.device)[bank.val_idx]
+    ok = (domain == home) | (luck < keep)
+    for d in bank.sources:
+        bank.train_idx[d] = bank.train_idx[d][ok[bank.train_idx[d]]]
+    bank.val_idx = bank.val_idx[ok[bank.val_idx]]
 
 
 def reserve_probe_images(bank, frac, seed=12345):

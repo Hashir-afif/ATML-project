@@ -9,20 +9,25 @@ and regenerable.
 
 ---
 
-## Current status (2026-12-24)
+## Current status (2026-12-25, afternoon)
 
-**Short version:** PACS is final (frozen and fine-tuned, 3 seeds each). TGP does not reliably beat simpler
-baselines. Frozen: it loses to L2RW and SupCon-hard. Fine-tuned: all 8 methods are within 0.9 points and
-statistically tied; TGP is 2nd behind ERM, and best on Sketch. The oracle study explains why the utility
-signal doesn't translate into a consistent gain.
+**Short version:** a code review found six problems in the original pipeline, and the corrected experiments are
+done. TGP is not clearly better than simpler methods in any setting. A *perfect* pair signal does help (about +3
+points over noise) once the pair loss is strong, but it uses target labels, and TGP's source-only signal does not
+capture the gain. The original and corrected results must never go in one table.
 
-| Setting | Best method | TGP | Verdict |
-|---|---|---|---|
-| Frozen ResNet-18, 3 seeds | L2RW 66.6 / SupCon-hard 66.6 | 65.9 | TGP loses, doesn't beat its shuffled ablation |
-| Fine-tuned ResNet-18, 3 seeds | ERM 83.5 | 83.3 (2nd of 8) | All methods tied (no p < 0.3); TGP best on Sketch |
+| Setting | Result | Verdict |
+|---|---|---|
+| Original, frozen, 3 seeds | L2RW 66.6, SupCon-hard 66.6, TGP 65.9 | TGP does not beat its shuffled control |
+| Original, fine-tuned, 3 seeds | ERM 83.5, TGP 83.3 | All 8 methods within 0.9 points |
+| Corrected, frozen, 10 seeds | SupCon 64.9, ERM 64.7, TGP 64.6 | No clear difference (all within 0.5 points) |
+| Corrected, fine-tuned, 3 seeds | TGP 82.9, SupCon-hard 82.0, ERM 81.5 | No clear difference (every interval includes 0) |
 
-**Now:** Office-Home (Run 9): shards 0-1 running locally, shards 2-4 open for the team on Kaggle.
-**Next:** oracle study on the fine-tuned backbone, pair gallery, theory section, report (due 28 Dec).
+**Running:** `ft_oracle` (perfect signal vs noise with fine-tuning, 24 runs, Hashir's laptop, tonight).
+**In progress:** a separate reward-modelling pilot, "Headroom First" (Hashir); code not pushed yet.
+**Dropped:** Office-Home. Please do not run shards 2-4.
+**Needed:** Bilal's `model.pt` files for corrected shard 4 (for model averaging; share them on Kaggle or Drive, not
+GitHub). **Presentation: 28 December.**
 
 ---
 
@@ -455,8 +460,9 @@ avoid changing settings after seeing results).
 
 **Step F (headroom: can any pair weighting help?, 160 runs, tested on half the target):** a perfect oracle signal
 gives 65.07, plain SupCon 65.50, ERM 65.38, TGP 64.77; accuracy is flat across signal quality (noise 64.87 ...
-perfect 65.07). All intervals vs TGP include 0; seed std ~1 point. **Main finding: pair weighting has no headroom
-in this (frozen) setting.**
+perfect 65.07). All intervals vs TGP include 0; seed std ~1 point. ~~Main finding: pair weighting has no headroom in
+this (frozen) setting.~~ **Superseded on 2026-12-25:** this used lambda 0.03, where the pair loss is too weak to matter;
+see the lambda sweep below.
 
 **Cross-hardware reproducibility (original implementation):** Hyder re-ran original fine-tuned shard 1 on Kaggle
 (T4); our copy ran on the laptop (RTX 4060). Same code, seeds and settings, yet **0 of 13 runs match**: mean
@@ -466,3 +472,51 @@ keeps our copy; Hyder's is kept for this comparison only (`docs/results/shard1/`
 
 **Corrected fine-tuned grid:** shards 0, 1, 2 (Hashir, Kaggle) and 4 (Bilal) verified: 77/96 runs. Shard 3 running.
 Note: one step-G run (113) has an invalid `ms_per_step` (the laptop slept ~1.5 h mid-run); its accuracy is unaffected.
+
+**Update (2026-12-24, 23:35): same-hardware reproducibility.** Hyder independently ran corrected shard 2 on his
+Kaggle account (pushed as `fixes_finetune_shard_2_additional.zip`). Compared with our copy (Hashir's Kaggle): the
+timings differ (e.g. 141.32 vs 142.75 ms/step), so these are separate runs, yet **all 19 runs and their full
+training curves are identical**. Together with the 0/13 match between laptop (RTX 4060) and Kaggle (T4) for original
+shard 1, this shows the code is reproducible on the same GPU type; differences arise only across hardware. All
+corrected fine-tuned shards ran on Kaggle T4s, so the corrected grid is internally consistent. The original grid
+mixed laptop (seed 0) and T4 (seeds 1-2) runs, which adds noise but not bias. We keep our copy of shard 2 in the
+merged results.
+
+## 2026-12-25: overnight results (corrected pipeline)
+
+All tables are in `docs/results/fixes/`. Intervals are 95% over seeds; one that includes 0 means "no clear difference".
+
+**Lambda sweep (`lamsweep_summary.txt`; frozen, 3 seeds, tested on half of the target).** Perfect signal minus noise:
+
+| lambda | Perfect | Noise | Difference | TGP | SupCon |
+|---|---|---|---|---|---|
+| 0.03 | 64.87 | 65.37 | -0.50 [-1.13, +0.13] | 65.04 | 65.75 |
+| 0.3 | 66.06 | 64.75 | +1.32 [+0.53, +2.10] | 65.56 | 65.63 |
+| 1.0 | 68.88 | 65.65 | +3.23 [+1.63, +4.83] | 64.35 | 65.21 |
+| 3.0 | 69.25 | 66.42 | +2.84 [-0.12, +5.79] | 66.09 | 65.94 |
+
+ERM: 65.61. So the "no headroom" reading of step F was wrong: it only tested lambda 0.03. At lambda 1, TGP is below
+random weights (-1.31 [-2.26, -0.35]). **Caveat:** the perfect signal uses labels from the target domain, so part of
+its gain may simply be target labels leaking in. We have no control for that here.
+
+**Step G, corrected frozen comparison (`core_summary.txt`, 10 seeds, 400 runs):** all 10 variants lie between 64.40
+and 64.87. TGP 64.62, TGP-shuffled 64.70, gated TGP 64.53, gated shuffled 64.72. No clear difference.
+
+**Corrected fine-tuned comparison (`finetune_corrected_summary.txt`, 3 seeds, 96 runs, complete):** TGP 82.87, gated
+shuffled 82.45, TGP-shuffled 82.09, SupCon-hard 82.02, gated TGP 81.78, ERM 81.54, SupCon 81.40, L2RW 81.33. TGP is
+first, but every interval includes 0. EMA weights: +0.36 [-0.08, +0.79] over normal weights.
+
+**Wrong-class pairs (`corrupt_summary.txt`, `badpairs_summary.txt`):** accuracy barely changes with up to 40% wrong
+pairs. Low utility does not flag them (AUROC 0.51-0.55, chance is 0.5); feature distance does (0.85-0.94).
+
+**Class-style shortcut (`shortcut_summary.txt`):** SupCon beats ERM by about 1 point when 30% of off-domain images are
+kept (lambda 1 and 3), but not at 100%, 10% or 5%. The gap does not grow as the shortcut gets stronger.
+
+**Step D (corrected loss):** hard pairs that help the target rise from 52.9% to 54.5%; the signal still fades.
+**Step I (old loss, fixed sampling):** TGP 65.04, SupCon 65.09, TGP-shuffled 65.13.
+
+**Oracle study with fine-tuning (1 seed, indicative):** the signal does not fade steadily as it does with the frozen
+backbone, but it varies a lot between checkpoints (Sketch: 0.48, -0.30, 0.77, 0.84).
+
+**Shard 3 correction:** Hashir's copy finished at 22:32 on 24 December, before it was restarted by mistake. All 19
+runs passed the checks.

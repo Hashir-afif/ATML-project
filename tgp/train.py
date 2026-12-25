@@ -29,7 +29,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from .data import DATASETS, DOMAINS, NUM_CLASSES, FeatureBank, reserve_probe_images, roles
+from .data import DATASETS, DOMAINS, NUM_CLASSES, FeatureBank, add_shortcut, reserve_probe_images, roles
 from .losses import bounded_weights, corrupt_pairs, gated_weights, pair_losses, pcl_loss, select_hard_pairs
 from .images import ImageBank
 from .model import AdapterNet, ResNetBackbone
@@ -80,6 +80,8 @@ def get_args(argv=None):
                     help="ANALYSIS ONLY: hide half the target domain for the oracle and test on the other half")
     ap.add_argument("--oracle_mix", type=float, default=1.0,
                     help="oracle signal quality: 1 = true target utility, 0 = pure noise")
+    ap.add_argument("--shortcut", type=float, default=1.0,
+                    help="fraction of each class kept outside its home domain (1 = normal data); use for ALL methods")
     ap.add_argument("--corrupt", type=float, default=0.0,
                     help="fraction of positive pairs whose partner is swapped for a wrong-class image")
     ap.add_argument("--eval_every", type=int, default=100)
@@ -141,6 +143,8 @@ def train(args):
     B = args.batch_per_domain
     if args.probe_holdout and args.method in TGP_METHODS - {"oracle"} and not args.probe_size:
         raise ValueError("--probe_holdout needs --probe_size > 0")
+    if args.shortcut < 1:
+        add_shortcut(bank, args.shortcut)
     probe_pool = reserve_probe_images(bank, args.probe_holdout) if args.probe_holdout else {}
     # separate streams, so probe draws and weight shuffles cannot change later training batches
     probe_gen = torch.Generator(device=dev).manual_seed(args.seed + 10_000) if args.fix_sampling else gen

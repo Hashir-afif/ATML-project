@@ -1,0 +1,35 @@
+done target=art_painting seed=10
+done target=art_painting seed=11
+done target=art_painting seed=12
+done target=cartoon seed=10
+done target=cartoon seed=11
+done target=cartoon seed=12
+done target=photo seed=10
+done target=photo seed=11
+done target=photo seed=12
+done target=sketch seed=10
+done target=sketch seed=11
+done target=sketch seed=12
+
+Mean over targets and seeds
+method              step   cancel    grad_F  judge_gap  agree %  target acc
+erm                  100    0.818    0.9248     0.2975    100.0       63.54
+erm                  500    0.795    0.7325     0.3567    100.0       63.05
+erm                 1000    0.753    0.5311     0.4688    100.0       65.25
+erm                 2000    0.699    0.4343     0.7539    100.0       64.96
+erm                 3000    0.653    0.2441     0.8014    100.0       64.94
+erm_other_seed       100    0.844    0.9870     0.2741     79.3       63.14
+erm_other_seed       500    0.753    0.5697     0.3531     83.9       65.60
+erm_other_seed      1000    0.762    0.6417     0.4678     85.8       65.98
+erm_other_seed      2000    0.704    0.3899     0.7278     89.5       65.30
+erm_other_seed      3000    0.653    0.2438     0.7742     91.5       65.23
+mixed_lam0.03        100    0.800    0.8516     0.2921     93.8       63.39
+mixed_lam0.03        500    0.780    0.7191     0.3634     92.7       63.19
+mixed_lam0.03       1000    0.758    0.5766     0.4732     92.0       64.68
+mixed_lam0.03       2000    0.698    0.4130     0.6845     92.6       64.93
+mixed_lam0.03       3000    0.662    0.2070     0.7310     93.4       64.88
+mixed_lam1.0         100    0.715    0.7030     0.2691     78.1       60.93
+mixed_lam1.0         500    0.776    0.7760     0.3004     82.4       64.08
+mixed_lam1.0        1000    0.710    0.4806     0.3256     82.6       65.07
+mixed_lam1.0        2000    0.700    0.3318     0.3605     85.2       65.44
+mixed_lam1.0        3000    0.553    0.1163     0.3615     87.3       64.63

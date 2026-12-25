@@ -54,6 +54,23 @@ def select_hard_pairs(z, y, dom, dom_a, dom_b, max_pairs, mode="hard", gen=None)
         return torch.stack([ia[ra], ib[rb]], dim=1), s
 
 
+def reweight_by_class(w, cls, how, num_classes, prior=None):
+    """Split a judge's weights [N] into their class part and the rest. All three have mean 1 over the batch (if w has).
+
+    class_only    every item gets the mean weight of its class in this batch
+    within_class  weight / mean weight of its class in this batch; a class whose mean is 0 gets weight 1
+    class_prior   no judge: prior[class], rescaled to mean 1 in the batch
+    """
+    if how == "class_prior":
+        p = prior[cls]
+        return p / p.mean().clamp_min(1e-12)
+    n = torch.zeros(num_classes, device=w.device, dtype=w.dtype).index_add_(0, cls, torch.ones_like(w))
+    mean = (torch.zeros_like(n).index_add_(0, cls, w) / n.clamp_min(1))[cls]
+    if how == "class_only":
+        return mean
+    return torch.where(mean > 0, w / mean.clamp_min(1e-12), torch.ones_like(w))
+
+
 def corrupt_pairs(pairs, y, partner_pool, frac, gen):
     """Swap the partner of a random `frac` of pairs for a wrong-class sample. Returns (pairs, bad mask)."""
     pairs = pairs.clone()

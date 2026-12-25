@@ -32,7 +32,7 @@ import torch
 import torch.nn.functional as F
 
 from .data import DATASETS, ClassTable, FeatureBank, add_shortcut, reserve_probe_images, roles
-from .losses import bounded_weights, corrupt_pairs, gated_weights, pair_losses, pcl_loss, select_hard_pairs
+from .losses import bounded_weights, corrupt_pairs, gated_weights, pair_losses, pcl_loss, reweight_by_class, select_hard_pairs
 from .images import ImageBank
 from .model import AdapterNet, ResNetBackbone
 from .utility import alignment, example_utilities, pair_utilities, probe_gradient
@@ -85,6 +85,9 @@ def get_args(argv=None):
     ap.add_argument("--weight_on", choices=["pairs", "examples"], default="pairs",
                     help="examples: the extra loss is the weighted cross-entropy of the images of the two pair domains, not a pair loss. "
                          "Same judge, usefulness rule and weight rule")
+    ap.add_argument("--reweight", choices=["none", "class_only", "within_class", "class_prior"], default="none",
+                    help="ANALYSIS ONLY (oracle; class_prior also with erm, on its cross-entropy). class_only: the mean weight of the item's class in the "
+                         "batch; within_class: weight / that mean; class_prior: no judge, class frequency in the labelled target half / in the sources")
     ap.add_argument("--log_alignment", action="store_true",
                     help="log cosine(weighted gradient, judge gradient) and reach at 5 checkpoints; training is unchanged")
     ap.add_argument("--oracle_full", action="store_true",
@@ -125,6 +128,16 @@ def accuracy(model, bank, which, amp):
         total += len(y)
     model.train()
     return correct / total
+
+
+@torch.no_grad()
+def test_by_class(model, bank, num_classes):
+    """Correct answers and images per class on the test set (cached features)."""
+    model.eval()
+    x, y = bank.eval_set("test")
+    hit = y[model(x)[1].argmax(1) == y]
+    model.train()
+    return {"correct": torch.bincount(hit, minlength=num_classes).tolist(), "images": torch.bincount(y, minlength=num_classes).tolist()}
 
 
 ALIGN_AT, ALIGN_STEPS = (100, 500, 1000, 2000, 2900), 12  # each checkpoint averages 12 steps: 4 full rotations of the judge domain
@@ -173,6 +186,9 @@ def train(args):
         raise ValueError("--log_oracle_rho scores pairs, not examples")
     if args.oracle_probe and (args.classes_per_batch or finetune):
         raise ValueError("--oracle_probe is for cached features without --classes_per_batch")
+    if args.reweight != "none" and (finetune or not args.oracle_split or args.oracle_mix != 1 or args.log_alignment
+                                    or args.method not in (("oracle", "erm") if args.reweight == "class_prior" else ("oracle",))):
+        raise ValueError("--reweight needs cached features, --oracle_split and method oracle with --oracle_mix 1 (class_prior: or erm)")
     K = args.classes_per_batch
     if K and (finetune or not args.fix_sampling or not args.probe_holdout or B % K or args.probe_size % K or not args.probe_size
               or args.method in ("tgp_samedomain", "l2rw")):
@@ -192,6 +208,12 @@ def train(args):
         perm = torch.randperm(len(bank.test_idx), generator=torch.Generator().manual_seed(12345)).to(dev)
         half = len(perm) // 2
         oracle_idx, bank.test_idx = bank.test_idx[perm[:half]], bank.test_idx[perm[half:]]
+
+    prior = None
+    if args.reweight == "class_prior":
+        def freq(idx):
+            return torch.bincount(bank.labels[idx], minlength=ds["classes"]).float() / len(idx)
+        prior = freq(oracle_idx) / torch.stack([freq(bank.train_idx[d]) for d in bank.sources]).mean(0).clamp_min(1e-12)
 
     if K:  # every class must be available to every role; classes are drawn from the training stream, so all methods share them
         tables = {d: ClassTable(bank.train_idx[d], bank.labels, ds["classes"]) for d in bank.sources}
@@ -239,7 +261,10 @@ def train(args):
         f = backbone_feats(x)
         h = model.adapter(f)
         logits = model.classifier(h)
-        loss_cls = F.cross_entropy(logits, y)
+        if prior is not None and args.method == "erm":
+            loss_cls = (reweight_by_class(None, y, "class_prior", ds["classes"], prior) * F.cross_entropy(logits, y, reduction="none")).mean()
+        else:
+            loss_cls = F.cross_entropy(logits, y)
         loss_con = torch.zeros((), device=dev)
 
         if args.method in PAIR_METHODS:
@@ -257,6 +282,9 @@ def train(args):
             util = None
             if len(pairs) == 0:
                 w = torch.ones(0, device=dev)
+            elif prior is not None:
+                w = reweight_by_class(None, y[pairs[:, 0]], "class_prior", ds["classes"], prior)
+                util = torch.zeros_like(w)  # nothing is scored; the weights still go to diag.npz
             elif args.method in TGP_METHODS and step % args.score_every == 0:
                 sync(dev)
                 ts = time.perf_counter()
@@ -310,6 +338,8 @@ def train(args):
                     w = pos / pos.mean() if pos.sum() > 0 else torch.zeros_like(pos)
                 else:
                     w = (gated_weights if args.gate else bounded_weights)(util, args.floor, args.clip)
+                if args.reweight != "none":
+                    w = reweight_by_class(w, y[pairs[:, 0]], args.reweight, ds["classes"])
                 if args.method == "tgp_shuffled":
                     w = w[torch.randperm(len(w), generator=perm_gen, device=dev)]
                 sync(dev)
@@ -369,7 +399,7 @@ def train(args):
                             "loss_cls": loss_cls.item(), "loss_con": loss_con.item(),
                             "probe_grad_norm": probe_norm})
             if va > best["val"]:
-                best = {"val": va, "test": te, "step": step + 1}
+                best = {"val": va, "test": te, "step": step + 1, "by_class": None if finetune else test_by_class(model, bank, ds["classes"])}
             if ema is not None:
                 va_e, te_e = accuracy(ema, bank, "val", amp), accuracy(ema, bank, "test", amp)
                 history[-1].update({"val_ema": va_e, "test_ema": te_e})
@@ -383,6 +413,8 @@ def train(args):
         "ms_per_step": 1000 * t_step / args.steps,
         "ms_scoring_per_scored_step": 1000 * t_score / max(n_scored, 1),
         "history": history,
+        "test_by_class_at_best_val": best["by_class"],
+        "gpu": torch.cuda.get_device_name(dev) if str(dev).startswith("cuda") else "cpu",
     }
     if ema is not None:
         result.update({"best_val_ema": best_ema["val"], "test_at_best_val_ema": best_ema["test"],
@@ -401,8 +433,9 @@ def train(args):
         d = {k: np.concatenate(v) for k, v in diag.items()}
         np.savez_compressed(os.path.join(out, "diag.npz"), **d)
         result["diag_summary"] = summarize_diag(d)
-    with open(os.path.join(out, "result.json"), "w") as f:
+    with open(os.path.join(out, "result.json.tmp"), "w") as f:  # a run that is cut off never leaves half a result
         json.dump(result, f, indent=1)
+    os.replace(os.path.join(out, "result.json.tmp"), os.path.join(out, "result.json"))
     print(f"[{args.method}{'_' + args.tag if args.tag else ''} | {args.target} | seed {args.seed}] "
           f"val={best['val']:.4f} test@val={best['test']:.4f} (step {best['step']}) "
           f"final test={result['final_test']:.4f} {result['ms_per_step']:.2f} ms/step")

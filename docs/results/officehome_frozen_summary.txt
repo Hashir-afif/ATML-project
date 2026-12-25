@@ -1,0 +1,42 @@
+Office-Home, frozen ResNet-18: target accuracy at the best source-val checkpoint, 280/280 runs
+
+variant                          art     clipart     product  real_world     avg    std  seeds     rho
+erm                            53.56       43.15       67.98       72.41   59.28   0.08      5
+erm_random                     54.05       43.72       69.62       72.17   59.89   0.46      5
+supcon__lam0.3                 53.49       43.17       68.04       72.69   59.35   0.27      5
+tgp__lam0.3                    53.23       43.17       68.03       72.31   59.18   0.12      5   +0.56
+tgp_shuffled__lam0.3           53.74       43.38       68.29       72.29   59.42   0.37      5   +0.56
+perfect__lam0.3                53.79       42.85       68.11       72.51   59.31   0.52      5
+noise__lam0.3                  54.10       43.11       68.17       72.79   59.54   0.29      5
+erm_target__lam0.3             62.64       62.77       81.48       77.07   70.99   0.24      5
+supcon__lam1.0                 53.51       42.89       68.07       72.34   59.20   0.24      5
+tgp__lam1.0                    53.41       42.36       67.35       72.11   58.81   0.14      5   +0.57
+tgp_shuffled__lam1.0           52.67       42.03       66.98       71.66   58.34   0.40      5   +0.57
+perfect__lam1.0                52.77       43.11       66.81       72.05   58.68   0.43      5
+noise__lam1.0                  53.39       42.35       67.50       72.25   58.87   0.25      5
+erm_target__lam1.0             64.83       68.17       85.21       79.03   74.31   0.23      5
+rho: agreement of TGP's scores with the true target utility (for tgp_shuffled: before shuffling)
+
+lambda 0.3, differences paired by seed, 95% t-interval (the first two are the main comparisons)
+  perfect - noise          -0.23 [-0.70, +0.24], 5 seeds
+  tgp - tgp_shuffled       -0.24 [-0.79, +0.30], 5 seeds
+  tgp - noise              -0.36 [-0.74, +0.03], 5 seeds
+  perfect - erm_target     -11.67 [-12.09, -11.25], 5 seeds
+  erm_target - erm         +11.71 [+11.42, +12.01], 5 seeds
+  supcon - erm             +0.07 [-0.28, +0.42], 5 seeds
+  tgp - erm                -0.09 [-0.30, +0.12], 5 seeds
+  supcon - erm_random      -0.54 [-1.09, +0.00], 5 seeds
+  tgp - erm_random         -0.71 [-1.38, -0.03], 5 seeds
+
+lambda 1.0, differences paired by seed, 95% t-interval (the first two are the main comparisons)
+  perfect - noise          -0.19 [-0.90, +0.52], 5 seeds
+  tgp - tgp_shuffled       +0.47 [-0.08, +1.03], 5 seeds
+  tgp - noise              -0.07 [-0.35, +0.22], 5 seeds
+  perfect - erm_target     -15.62 [-16.12, -15.13], 5 seeds
+  erm_target - erm         +15.03 [+14.69, +15.38], 5 seeds
+  supcon - erm             -0.07 [-0.47, +0.32], 5 seeds
+  tgp - erm                -0.47 [-0.73, -0.21], 5 seeds
+  supcon - erm_random      -0.69 [-1.47, +0.09], 5 seeds
+  tgp - erm_random         -1.08 [-1.74, -0.42], 5 seeds
+
+sampler check: erm - erm_random  -0.62 [-1.12, -0.11], 5 seeds

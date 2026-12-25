@@ -552,3 +552,8 @@ Main comparisons: `perfect - noise` and `tgp - tgp_shuffled`. The run stops if b
 **Safety check triggered:** class-balanced batches cost ERM 2.66 points of source validation (74.51 against 77.17) and 0.62 on the target
 [-1.12, -0.11]. The run stopped after 40 runs. Decision, before any pair-loss result: continue unchanged, report the check, and count a win
 over plain training only against `erm_random`. All 280 runs are repeated in one session, so that they share one feature file.
+
+**Results (280/280 runs, all settings checked; the 40 ERM runs match the first attempt exactly):** at lambda 1, perfect - noise -0.19
+[-0.90, +0.52], TGP - TGP-shuffled +0.47 [-0.08, +1.03], TGP - ordinary ERM -1.08 [-1.74, -0.42]. The gain of perfect weights on PACS does not repeat.
+Training directly on the target judge images gives 74.31, against 58.68 for perfect weights. Table: `docs/results/officehome_frozen_summary.txt`;
+result files without pair diagnostics: `docs/results/officehome_frozen.zip`; limits: [OFFICE_HOME.md](../OFFICE_HOME.md).

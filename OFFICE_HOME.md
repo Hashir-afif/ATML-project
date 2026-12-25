@@ -3,8 +3,7 @@
 This branch (`office-home`) adds one experiment to the [empirical study](EMPIRICAL_STUDY.md). It is separate so that the code for the
 `confirm` shards on `empirical-study` stays fixed while people run them.
 
-**Status:** running since 25 December, evening, on one account that Hashir arranged. **Please don't start your own copy.** All 280 runs
-must share one feature file, and rebuilding that file gives slightly different numbers.
+**Status:** finished on 25 December, 280 of 280 runs. Results are [below](#results). **Nobody needs to run it again.**
 
 The earlier Office-Home runs used the original code with its bugs. They stay cancelled and are not used here.
 
@@ -63,6 +62,28 @@ all use the same batches. This was decided on 25 December, after seeing these ER
 1. The report must say that the check was triggered and that we continued, with both differences.
 2. A method beats plain training only if it beats `erm_random`, the stronger ERM.
 
+## Results
+
+Target accuracy in %, 5 seeds. Differences are paired by seed, with 95% intervals. Full table: [officehome_frozen_summary.txt](docs/results/officehome_frozen_summary.txt).
+
+| Comparison | lambda 0.3 | lambda 1.0 |
+|---|---|---|
+| **perfect - random weights (`noise`)** | -0.23 [-0.70, +0.24] | -0.19 [-0.90, +0.52] |
+| **TGP - TGP-shuffled** | -0.24 [-0.79, +0.30] | +0.47 [-0.08, +1.03] |
+| TGP - ordinary ERM (`erm_random`) | -0.71 [-1.38, -0.03] | -1.08 [-1.74, -0.42] |
+| perfect - `erm_target` | -11.67 [-12.09, -11.25] | -15.62 [-16.12, -15.13] |
+
+1. **The PACS pattern does not repeat.** On PACS, perfect weights beat random ones by 3.2 points at lambda 1. Here they gain nothing.
+2. **TGP does not beat plain training.** It is below ordinary ERM at both lambdas.
+3. **The labels are worth a lot, but weighting does not pass that on.** Training directly on the labelled target images reaches 74.3 at lambda 1;
+   perfect weights, which use the same images as a judge, reach 58.7.
+
+**Limits**
+- The safety check was triggered (see above): balanced batches cost ERM 0.62 points on the target.
+- "Perfect" is not identical on the two datasets. On PACS its judge is the whole labelled target half at every step; here it is 128 images of the
+  batch's 8 classes, to match TGP's judge. Part of the difference may come from that.
+- One frozen backbone, and two lambdas.
+
 ## Running it again (only if the first run is lost)
 
 Kaggle notebook with GPU T4 x2, Internet on and the `GITHUB_TOKEN` secret (see [EMPIRICAL_STUDY.md](EMPIRICAL_STUDY.md), step 2), then Save & Run All:
@@ -80,7 +101,7 @@ It builds the features, runs the tests (**15 passed**), trains, prints the table
 
 ## Reading the results
 
-Unpack `officehome_frozen.zip` in the main folder of the repo, then:
+Unpack `docs/results/officehome_frozen.zip` in the main folder of the repo, then:
 
 ```bash
 python scripts/run_officehome.py summary

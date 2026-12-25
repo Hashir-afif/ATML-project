@@ -9,6 +9,7 @@ import torch
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path[:0] = [ROOT, os.path.join(ROOT, "scripts")]
 import run_officehome  # noqa: E402
+from same import same  # noqa: E402
 import tgp.train as T  # noqa: E402
 from tgp.data import DATASETS, ClassTable, FeatureBank, reserve_probe_images  # noqa: E402
 from tgp.losses import select_hard_pairs  # noqa: E402
@@ -133,7 +134,7 @@ def test_logging_does_not_change_balanced_training(feats, tmp_path):
                         str(out), "--steps", "20", "--eval_every", "10", "--device", "cpu", "--lam", "1", *extra])
         T.train(a)
         return json.load(open(os.path.join(T.run_dir(a), "result.json")))
-    assert go(tmp_path / "a")["history"] == go(tmp_path / "b", "--log_oracle_rho")["history"]
+    assert same(go(tmp_path / "a")["history"], go(tmp_path / "b", "--log_oracle_rho")["history"])
 
 
 def test_followup_uses_the_whole_target_half(feats, tmp_path, monkeypatch):
@@ -153,8 +154,8 @@ def test_followup_uses_the_whole_target_half(feats, tmp_path, monkeypatch):
     assert len(judges) == 10 and all(torch.equal(x, bank.clean[half]) and torch.equal(y, bank.labels[half]) for x, y in judges)
     def trained(h):  # the logged size of the judge's gradient may differ, training may not
         return [{k: v for k, v in e.items() if k != "probe_grad_norm"} for e in h]
-    assert full != go("perfect") and trained(go("noise")) == trained(go("noise", "--oracle_full"))
-    assert go("erm_target") != go("erm_target", "--oracle_full")
+    assert not same(full, go("perfect")) and same(trained(go("noise")), trained(go("noise", "--oracle_full")))
+    assert not same(go("erm_target"), go("erm_target", "--oracle_full"))
     jobs = [T.get_args(j) for j in run_officehome.build("r", "followup")]
     assert len({(j.out_dir, j.target, j.seed) for j in jobs}) == len(jobs) == 120
     assert all(j.oracle_full == ("_full" in j.out_dir) and j.classes_per_batch == 8 for j in jobs)

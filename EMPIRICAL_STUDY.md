@@ -114,6 +114,10 @@ cp ~/Downloads/confirm_shard_<N>.zip docs/results/fixes/
 git add docs/results/fixes/confirm_shard_<N>.zip && git commit -m "Add confirm shard <N>" && git push
 ```
 
+**Only the zip is needed. You don't have to save or upload any models this time.** The zip holds every accuracy over training, the
+settings and TGP's diagnostics, and the averaged-weights (EMA) accuracy is measured during the run. We already have the saved models
+we need from the earlier seeds. Download the zip soon after the run, and don't delete the notebook version until Hashir confirms the zip is fine.
+
 ### If something goes wrong
 
 | You see | Do this |

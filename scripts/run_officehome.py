@@ -38,7 +38,7 @@ METHODS = {
 }
 # (a, b): reported as a - b. The first two are the main comparisons.
 COMPARE = [("perfect", "noise"), ("tgp", "tgp_shuffled"), ("tgp", "noise"), ("perfect", "erm_target"), ("erm_target", "erm"), ("supcon", "erm"),
-           ("tgp", "erm")]
+           ("tgp", "erm"), ("supcon", "erm_random"), ("tgp", "erm_random")]  # a win over plain training counts only against erm_random
 
 
 def build(out, part="all"):
@@ -108,7 +108,7 @@ def summary(out):
     for lam in LAMBDAS:
         print(f"\nlambda {lam}, differences paired by seed, 95% t-interval (the first two are the main comparisons)")
         for a, b in COMPARE:
-            x, y = (acc.get(n if n == "erm" else f"{n}__lam{lam}", {}) for n in (a, b))
+            x, y = (acc.get(n if n in ("erm", "erm_random") else f"{n}__lam{lam}", {}) for n in (a, b))
             print(f"  {a + ' - ' + b:<24} {diff(x, y)}")
     print(f"\nsampler check: erm - erm_random  {diff(acc.get('erm', {}), acc.get('erm_random', {}))}")
 

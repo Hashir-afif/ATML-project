@@ -548,3 +548,7 @@ The old Office-Home runs stay cancelled: they used the original code, and random
 Main comparisons: `perfect - noise` and `tgp - tgp_shuffled`. The run stops if balanced batches cost ERM over 2 points of source validation.
 
 **Checked:** on the PACS features, 9 method/option combinations give identical training curves before and after the change (40 steps, CPU).
+
+**Safety check triggered:** class-balanced batches cost ERM 2.66 points of source validation (74.51 against 77.17) and 0.62 on the target
+[-1.12, -0.11]. The run stopped after 40 runs. Decision, before any pair-loss result: continue unchanged, report the check, and count a win
+over plain training only against `erm_random`. All 280 runs are repeated in one session, so that they share one feature file.

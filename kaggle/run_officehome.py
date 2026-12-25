@@ -1,7 +1,7 @@
 """Run the whole Office-Home experiment on Kaggle (T4 x2):  python kaggle/run_officehome.py
 
 One account does all 280 runs, because they must share one feature file. In order: images, features, tests, 40 ERM runs, the safety
-check (stops here if class-balanced batches hurt ERM), 240 pair runs, tables. Writes officehome_frozen.zip and keeps the feature file.
+check (stops here if class-balanced batches hurt ERM, unless --after_check), 240 pair runs, tables. Writes officehome_frozen.zip and keeps the feature file.
 Finished steps and runs are skipped, so in an open session the same command continues.
 """
 import argparse
@@ -25,6 +25,7 @@ def main():
     ap.add_argument("--out", default="/kaggle/working" if os.path.isdir("/kaggle/working") else ROOT)
     ap.add_argument("--per_gpu", type=int, default=2, help="processes per GPU; these runs are small, so two fit easily")
     ap.add_argument("--max_hours", type=float, default=8, help="start no new runs after this, so that the results are always saved")
+    ap.add_argument("--after_check", action="store_true", help="go on although the safety check failed (decided on 25 December, see OFFICE_HOME.md)")
     ap.add_argument("--extra", nargs=argparse.REMAINDER, default=[], help="TEST ONLY: extra flags for tgp.train (put last)")
     a = ap.parse_args()
     start = time.time()
@@ -72,7 +73,11 @@ def main():
                 print(f"--- end of officehome_{part}_{k}.log\n" + "".join(open(os.path.join(a.out, f"officehome_{part}_{k}.log"), errors="replace").readlines()[-15:]))
         return not any(codes)
 
-    ok = phase("erm", 40) and sh("scripts/run_officehome.py", "check", "--out", res, check=False) == 0 and phase("pairs", 240)
+    ok = phase("erm", 40)
+    if ok and sh("scripts/run_officehome.py", "check", "--out", res, check=False) != 0:
+        ok = a.after_check
+        print("continuing anyway: --after_check" if ok else "stopped by the safety check", flush=True)
+    ok = ok and phase("pairs", 240)
     sh("scripts/run_officehome.py", "summary", "--out", res, check=False)
     path = os.path.join(a.out, "officehome_frozen.zip")
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:

@@ -50,6 +50,16 @@ def pair_utilities(model, x_pool, pairs, g_probe, tau, y=None):
     return u.detach()
 
 
+def pair_grad_norms(model, x_pool, pairs, tau, y=None):
+    """Exact ||grad l_p|| on the adapter for every pair, with one batched backward pass. Returns [P] (detached)."""
+    params = adapter_params(model)
+    z = F.normalize(model.proj(model.adapter(x_pool)), dim=1)
+    losses = pair_losses(z, pairs, tau, y)
+    eye = torch.eye(len(losses), device=losses.device, dtype=losses.dtype)
+    grads = torch.autograd.grad(losses, list(params.values()), grad_outputs=eye, is_grads_batched=True)
+    return sum(g.flatten(1).square().sum(1) for g in grads).sqrt().detach()
+
+
 def pair_utilities_explicit(model, x_pool, pairs, g_probe, tau, y=None):
     """Reference implementation: one backward per pair. Slow; used for testing only."""
     params = adapter_params(model)

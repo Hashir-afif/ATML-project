@@ -35,7 +35,7 @@ from .data import DATASETS, DOMAINS, NUM_CLASSES, FeatureBank, add_shortcut, res
 from .losses import bounded_weights, corrupt_pairs, gated_weights, pair_losses, pcl_loss, select_hard_pairs
 from .images import ImageBank
 from .model import AdapterNet, ResNetBackbone
-from .utility import pair_utilities, probe_gradient
+from .utility import pair_grad_norms, pair_utilities, probe_gradient
 
 METHODS = ["erm", "supcon", "supcon_hard", "pcl", "tgp", "tgp_shuffled", "tgp_samedomain", "l2rw", "oracle", "erm_target"]
 PAIR_METHODS = {"supcon", "supcon_hard", "tgp", "tgp_shuffled", "tgp_samedomain", "l2rw", "oracle"}
@@ -78,6 +78,13 @@ def get_args(argv=None):
     ap.add_argument("--denominator", choices=["all", "neg"], default="all",
                     help="neg = do not repel same-class samples in the SupCon denominator (not used by PCL)")
     ap.add_argument("--gate", action="store_true", help="TGP: let total contrastive weight follow the utilities")
+    # Theory tests (docs/theory). Off by default.
+    ap.add_argument("--unit_utility", action="store_true",
+                    help="divide each pair's utility by its gradient norm, so large gradients get no extra weight")
+    ap.add_argument("--judge_noise", action="store_true",
+                    help="replace the judge gradient by random noise: a judge with no information at all")
+    ap.add_argument("--log_grad_norm", action="store_true",
+                    help="record how strongly the pair weights follow the pair gradient norms")
     ap.add_argument("--oracle_split", action="store_true",
                     help="ANALYSIS ONLY: hide half the target domain for the oracle and test on the other half")
     ap.add_argument("--oracle_mix", type=float, default=1.0,
@@ -155,7 +162,7 @@ def train(args):
     probe_gen = torch.Generator(device=dev).manual_seed(args.seed + 10_000) if args.fix_sampling else gen
     perm_gen = torch.Generator(device=dev).manual_seed(args.seed + 20_000) if args.fix_sampling else gen
     corrupt_gen = torch.Generator(device=dev).manual_seed(args.seed + 30_000)
-    probe_norm, oracle_rho = None, []
+    probe_norm, oracle_rho, norm_rho = None, [], []
     if (args.method in ("oracle", "erm_target") or args.log_oracle_rho) and not args.oracle_split:
         raise ValueError("method 'oracle' / 'erm_target' and --log_oracle_rho need --oracle_split, so that it is never tested on its own probe images")
     if args.log_oracle_rho and finetune:
@@ -236,7 +243,14 @@ def train(args):
                 g_probe = probe_gradient(model, fp, yp)
                 if (step + 1) % args.eval_every == 0:
                     probe_norm = sum((g ** 2).sum() for g in g_probe.values()).sqrt().item()
+                if args.judge_noise:
+                    g_probe = {k: torch.randn(g.shape, generator=perm_gen, device=dev) for k, g in g_probe.items()}
                 util = pair_utilities(model, f[:n_ab].detach(), pairs, g_probe, args.tau, y_den)
+                norms = None
+                if args.unit_utility or (args.log_grad_norm and step % args.diag_every == 0):
+                    norms = pair_grad_norms(model, f[:n_ab].detach(), pairs, args.tau, y_den)
+                if args.unit_utility:
+                    util = util / norms.clamp_min(1e-12)
                 if args.method == "oracle" and args.oracle_mix < 1:
                     pure = util / util.square().mean().sqrt().clamp_min(1e-12)
                     noise = torch.randn(len(util), generator=perm_gen, device=dev)
@@ -253,6 +267,8 @@ def train(args):
                     w = (gated_weights if args.gate else bounded_weights)(util, args.floor, args.clip)
                 if args.method == "tgp_shuffled":
                     w = w[torch.randperm(len(w), generator=perm_gen, device=dev)]
+                if args.log_grad_norm and step % args.diag_every == 0 and len(w) > 7:
+                    norm_rho.append((step, spearman(w, norms), (w * norms).mean().item() / norms.mean().item()))
                 sync(dev)
                 t_score += time.perf_counter() - ts
                 n_scored += 1
@@ -329,6 +345,8 @@ def train(args):
             return {k: (v.half() if v.is_floating_point() else v).cpu() for k, v in m.state_dict().items()}
         torch.save({"model": half(model), "ema": half(ema) if ema is not None else None, "config": vars(args),
                     "step": args.steps}, os.path.join(out, "model.pt"))
+    if norm_rho:  # [step, Spearman(weight, gradient norm), mean gradient norm under the weights / plain mean]
+        result["weight_vs_grad_norm"] = norm_rho
     if oracle_rho:
         result["score_vs_oracle_rho"] = float(np.nanmean(oracle_rho))
     if diag["step"]:

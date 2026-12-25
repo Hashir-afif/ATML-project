@@ -1,0 +1,181 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage{xcolor}
+\usepackage{amsmath,amssymb,amsthm,booktabs,microtype,enumitem,hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black}
+\usepackage{xcolor}
+\newtheorem{theorem}{Theorem}\newtheorem{proposition}[theorem]{Proposition}\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}\newtheorem{assumption}{Assumption}\newtheorem{remark}[theorem]{Remark}
+\newcommand{\E}{\mathbb{E}}\newcommand{\R}{\mathbb{R}}\newcommand{\ip}[2]{\langle #1,#2\rangle}\newcommand{\n}[1]{\lVert #1\rVert}
+\newcommand{\pos}[1]{(#1)_+}\newcommand{\F}{F}\newcommand{\tE}{\theta_{E}}\newcommand{\RT}{R_T}
+\title{\vspace{-3em}When can transfer-guided pair weighting beat ERM?\\\large Theory for the TGP project}\author{}\date{\vspace{-1.5em}25 December 2026}
+\begin{document}\maketitle
+
+\begin{abstract}\noindent
+We ask whether Transfer-Guided Positives (TGP) can outperform empirical risk minimization (ERM) on an unseen domain.
+(i)~No proof can rule it out, and no proof can guarantee it: for any two different classifiers there are target domains that favour each.
+(ii)~A negative result does hold for judges computed from source data that ERM also fits. If the judge is the pooled source loss (as in L2RW), the weighted method and ERM have
+exactly the same stationary points, for any $\lambda$. With TGP's rotating judge, the method can move away from ERM only through disagreement between source domains.
+(iii)~TGP helps for small $\lambda$ if and only if the weighted pairs have positive influence on the target, which source data cannot certify.
+(iv)~A one-parameter Gaussian model predicts the measured quality of the TGP signal on PACS to within about two points.
+\end{abstract}
+
+\section{Setup}
+Let $\theta\in\R^d$ be the parameters on which utility is computed (the adapter). There are $K$ source domains with losses $L_1,\dots,L_K$, and
+ERM minimizes $\F=\frac1K\sum_k L_k$. Pair $p$ has contrastive loss $\ell_p$ and gradient $g_p=\nabla\ell_p(\theta)$. A \emph{judge} supplies a
+gradient $c$, and the utility of pair $p$ is $u_p=\ip{g_p}{c}$. The unseen target has risk $\RT$, gradient $a=\nabla\RT(\theta)$, and the
+\emph{true} utility of pair $p$ is $v_p=\ip{g_p}{a}$. A weighted step is
+\begin{equation}\label{eq:step}
+\theta^+=\theta-\eta\bigl(\nabla\F(\theta)+\lambda G\bigr),\qquad G=\frac1P\sum_{p=1}^P w_p\,g_p .
+\end{equation}
+\begin{assumption}[Judge weights]\label{as:w} $w_p\ge 0$, and $w_p=0$ whenever $u_p\le 0$.\end{assumption}
+This covers $w_p\propto\pos{u_p}$ with any normalization and any clipping, so it covers our L2RW code and gated TGP with floor 0. It
+excludes a positive floor, and the original fallback to uniform weights when no utility is positive.
+
+\section{What TGP actually does}
+\begin{proposition}[TGP is extra training on the judge]\label{prop:identity}
+Under Assumption~\ref{as:w}, $\ip{G}{c}=\frac1P\sum_p w_pu_p\ge 0$. If moreover $w_p=\pos{u_p}/\bar u_+$ with $\bar u_+=\frac1P\sum_p\pos{u_p}>0$, then
+\[ G=\frac{1}{\bar u_+}\,M\,c,\qquad M=\frac1P\sum_{p:\,u_p>0} g_pg_p^\top\succeq 0 .\]
+\end{proposition}
+\begin{proof} Each term $w_pu_p$ is non-negative. For $u_p>0$ we have $\pos{u_p}g_p=g_pg_p^\top c$; sum over $p$.\end{proof}
+So the contrastive term, once weighted by utility, is a \emph{preconditioned gradient step on the judge's classification loss}. When the judge is a
+source domain, ERM already descends that loss.
+
+\begin{corollary}[A perfect signal always looks useful]\label{cor:perfect}
+Let the judge be the target itself, $c=a$. Then $\ip{G}{a}=\sum_p\pos{v_p}^2/\sum_p\pos{v_p}>0$ whenever any pair has $v_p>0$, so the target risk falls to first order.
+\end{corollary}
+A gain from a ``perfect signal'' is therefore not evidence that some pairs are intrinsically better. It is what training on target labels through $M$ would produce.
+
+\section{A negative result: the judge cannot take TGP far from ERM}
+\begin{theorem}[Stationary points]\label{thm:main}
+Let Assumption~\ref{as:w} hold and let $\theta^*$ be stationary for \eqref{eq:step}, i.e.\ $\nabla\F(\theta^*)+\lambda G(\theta^*)=0$ with $\lambda>0$. Then
+\[ \n{\nabla\F(\theta^*)}\;\le\;\n{c(\theta^*)-\nabla\F(\theta^*)}\qquad\text{for every }\lambda>0 .\]
+In particular, if the judge is the pooled source loss ($c=\nabla\F$), then $\nabla\F(\theta^*)=0$. Conversely, every stationary point of $\F$ is then
+stationary for \eqref{eq:step}. The two methods have \emph{the same stationary points}.
+\end{theorem}
+\begin{proof} Write $\varepsilon=c-\nabla\F$. By Proposition~\ref{prop:identity} and stationarity,
+$0\le\ip{G}{c}=\ip{G}{\nabla\F}+\ip{G}{\varepsilon}=-\lambda\n{G}^2+\ip{G}{\varepsilon}$. Hence $\lambda\n{G}\le\n{\varepsilon}$, and $\n{\nabla\F}=\lambda\n{G}$.
+If $c=\nabla\F$ then $\varepsilon=0$. Conversely, if $\nabla\F=0$ then $c=0$, every $u_p=0$, so $G=0$.\end{proof}
+
+\begin{corollary}[Convex case]\label{cor:convex} If $\F$ is $\mu$-strongly convex with minimizer $\tE$, then $\n{\theta^*-\tE}\le\frac1\mu\min\{\n{c-\nabla\F},\,\lambda\n{G}\}$,
+evaluated at $\theta^*$. If $\RT$ is $B$-Lipschitz, then $|\RT(\theta^*)-\RT(\tE)|\le\frac{B}{\mu}\min\{\n{c-\nabla\F},\,\lambda\n{G}\}$.\end{corollary}
+\begin{proof} Strong convexity gives $\mu\n{\theta^*-\tE}\le\n{\nabla\F(\theta^*)}$. Apply Theorem~\ref{thm:main} and $\n{\nabla\F}=\lambda\n{G}$.\end{proof}
+The second term explains the ties at $\lambda=0.03$: with a tiny $\lambda$, \emph{no} weighting scheme can move far from ERM.
+
+\begin{theorem}[Rotating judge]\label{thm:rot}
+Let the judge rotate over the source domains, $c_k=\nabla L_k$, with weighted pair gradients $G_k$ satisfying Assumption~\ref{as:w}. At any stationary point of the averaged update,
+\[ \n{\nabla\F}^2\le\frac{\lambda}{K}\sum_{k=1}^K\n{G_k}\,\n{c_k-\nabla\F},\qquad\text{and}\qquad \sum_{k=1}^K(c_k-\nabla\F)=0\ \text{ at every }\theta .\]
+\end{theorem}
+\begin{proof} Put $\bar G=\frac1K\sum_kG_k$, so $\nabla\F=-\lambda\bar G$. Then
+$0\le\sum_k\ip{G_k}{c_k}=\sum_k\ip{G_k}{\nabla\F}+\sum_k\ip{G_k}{c_k-\nabla\F}\le-\frac{K}{\lambda}\n{\nabla\F}^2+\sum_k\n{G_k}\n{c_k-\nabla\F}$. Rearrange. The second claim is the definition of $\F$.\end{proof}
+Rotating TGP can therefore leave ERM only through \emph{disagreement between source domains}, and at an ERM solution the judges' gradients
+sum to zero: what one judge asks for, the others oppose.
+
+\begin{proposition}[Why the signal fades]\label{prop:fade}
+Let $J(x)$ be the Jacobian of the logits in $\theta$ with $\n{J(x)}\le J$. For a judge with mean cross-entropy $L_c$, $\n{c}\le\sqrt2\,J\,L_c$, hence $|u_p|\le\sqrt2\,J\,L_c\,\n{g_p}$.
+\end{proposition}
+\begin{proof} With softmax output $q$ and label $y$, $\n{q-e_y}^2=(1-q_y)^2+\sum_{j\ne y}q_j^2\le2(1-q_y)^2$, and $1-q_y\le-\log q_y$. Average over the judge's examples.\end{proof}
+If the model fits the judge's images, utilities shrink to zero. Rescaling weights to mean one hides this and amplifies what remains. Holding out judge
+\emph{images} replaces $\varepsilon$ in Theorem~\ref{thm:main} by the within-domain generalization gap; only holding out a \emph{domain} exposes domain shift.
+
+\begin{proposition}[A noisy judge prefers large gradients]\label{prop:noise}
+If $c\sim\mathcal N(0,\Sigma)$ carries no signal, then $\E\pos{u_p}=\sqrt{g_p^\top\Sigma g_p/2\pi}$. For $\Sigma=\sigma^2I$ this is proportional to $\n{g_p}$.
+\end{proposition}
+\begin{proof} $u_p\sim\mathcal N(0,g_p^\top\Sigma g_p)$, and $\E\pos{Z}=s/\sqrt{2\pi}$ for $Z\sim\mathcal N(0,s^2)$.\end{proof}
+So an uninformative judge is not the same as random weights: it systematically emphasizes pairs with large gradients. This is a \emph{candidate} explanation for TGP
+falling below random weights at $\lambda=1$ ($-1.31$ points, 95\% interval $[-2.26,-0.35]$). It has not been tested.
+
+\section{Is it possible for TGP to beat ERM?}
+\begin{proposition}[Neither method can dominate]\label{prop:nfl}
+Let two trained classifiers $h\ne h'$ differ at some input $x$. There is a target domain on which $h$ has accuracy 1 and $h'$ accuracy 0, and another with the reverse.
+\end{proposition}
+\begin{proof} Put all target mass on $x$ and set the label to $h(x)$, respectively $h'(x)$.\end{proof}
+A proof that TGP \emph{never} beats ERM is therefore impossible without assumptions that link target to sources, and so is a proof that it always does.
+The next two results say what decides the winner.
+
+\begin{theorem}[Exact criterion for small $\lambda$]\label{thm:infl}
+Let $\tE$ be a minimizer of $\F$ with $H=\nabla^2\F(\tE)\succ0$, and let the averaged pair gradient $\bar G(\theta)$ be continuously differentiable near $\tE$. For small $\lambda$ there is a stationary point
+$\theta_\lambda$ near $\tE$ with $\theta_\lambda=\tE-\lambda H^{-1}\bar G(\tE)+O(\lambda^2)$ and
+\[ \RT(\theta_\lambda)-\RT(\tE)=-\lambda\,\nabla\RT(\tE)^\top H^{-1}\bar G(\tE)+O(\lambda^2).\]
+If $s:=\nabla\RT(\tE)^\top H^{-1}\bar G(\tE)\neq0$, TGP beats ERM for all small enough $\lambda$ if and only if $s>0$.
+\end{theorem}
+\begin{proof} Apply the implicit function theorem to $\nabla\F(\theta)+\lambda\bar G(\theta)=0$ at $(\tE,0)$, then expand $\RT$.\end{proof}
+Two points follow. The quantity that matters is the \emph{influence} $a^\top H^{-1}g_p$, while TGP scores $c^\top g_p$: it uses the wrong gradient ($c$ for $a$) and omits $H^{-1}$.
+And $s$ depends on $\nabla\RT$, which source data do not reveal.
+
+\begin{theorem}[Odds of winning without target knowledge]\label{thm:half}
+Let $\RT(\theta)=\frac12(\theta-m)^\top A(\theta-m)$ with $A\succ0$, and let a source-only method return $\tE+\delta$ with $\delta\neq0$. It beats ERM iff $\ip{m-\tE}{A\delta}>\frac12\delta^\top A\delta$.
+If $m-\tE$ is symmetric about $0$ given the source data, the probability of beating ERM is at most $\frac12$, and strictly less if $P\bigl(|\ip{m-\tE}{A\delta}|\le\frac12\delta^\top A\delta\bigr)>0$. If $m-\tE\sim\mathcal N(0,\tau^2A^{-1})$, it equals $\Phi\bigl(-\n{\delta}_A/2\tau\bigr)$, where $\n{\delta}_A^2=\delta^\top A\delta$.
+\end{theorem}
+\begin{proof} Expand $\RT(\tE+\delta)-\RT(\tE)=\frac12\delta^\top A\delta-\ip{m-\tE}{A\delta}$. Let $Z=\ip{m-\tE}{A\delta}$ and $t=\frac12\delta^\top A\delta>0$. By symmetry $P(Z>t)=P(Z<-t)$, so
+$2P(Z>t)=1-P(|Z|\le t)\le1$, strictly if $P(|Z|\le t)>0$. In the Gaussian case $Z\sim\mathcal N(0,\tau^2\n{\delta}_A^2)$.\end{proof}
+The symmetry assumption means ``the sources say nothing about which way the target moves''. TGP can win only when that is false \emph{and} its judge captures the direction.
+
+\begin{proposition}[When an unseen judge is informative]\label{prop:unbiased}
+Let domains be drawn i.i.d.\ from a population with mean risk $\bar R=\E_D R_D$. If $\theta$ is trained without domain $C$, then $\E[\nabla R_C(\theta)\mid\theta]=\nabla\bar R(\theta)$.
+\end{proposition}
+\begin{proof} $C$ is independent of $\theta$; exchange gradient and expectation.\end{proof}
+A domain that is never trained on gives an unbiased estimate of the average gradient on new domains. A trained judge does not: at the ERM solution the trained judges average exactly zero.
+The estimate still rests on \emph{one} domain, so its error comes from the spread between domains and does not shrink with more images.
+
+\begin{proposition}[Angle condition]\label{prop:angle}
+Let $\varphi=\angle(a,c)$ and $\psi=\angle(G,c)$. If $\varphi+\psi<90^\circ$, the TGP term lowers target risk to first order. The condition is tight: if $\varphi+\psi>90^\circ$ (and $\varphi+\psi\le180^\circ$),
+some target gradient at the same angle $\varphi$ to the judge makes TGP harmful to first order.
+\end{proposition}
+\begin{proof} Angles obey $\angle(a,G)\le\varphi+\psi$, with equality when $a$ lies in the plane of $G$ and $c$ on the opposite side of $c$ from $G$.\end{proof}
+
+\section{One-step gain, and a check against PACS}\label{sec:gauss}
+Suppose that over the pairs of a batch $(u,v)$ is bivariate normal with means $\mu_u,\mu_v$, standard deviations $\sigma_u,\sigma_v$ and correlation $\rho$.
+\begin{proposition}\label{prop:gauss} With $w=\pos u/\E\pos u$ and $t=\mu_u/\sigma_u$, the first-order target gain per unit $\eta\lambda$ is
+\[ \E[wv]=\underbrace{\mu_v}_{\text{aligning at all}}+\underbrace{\rho\,\sigma_v\,\kappa(t)}_{\text{choosing pairs}},\qquad \kappa(t)=\frac{\Phi(t)}{\phi(t)+t\,\Phi(t)},\quad \kappa(0)=\sqrt{\pi/2}\approx1.25 .\]
+\end{proposition}
+\begin{proof} Regress $v$ on $u$: $\E[\pos uv]=\mu_v\E\pos u+\rho\frac{\sigma_v}{\sigma_u}\E[\pos u(u-\mu_u)]$. By Stein's lemma $\E[\pos u(u-\mu_u)]=\sigma_u^2\Phi(t)$, and $\E\pos u=\sigma_u(\phi(t)+t\Phi(t))$.\end{proof}
+The first term is what uniform or shuffled weights achieve; only the second belongs to TGP. The share of helpful pairs is $\Phi(\mu_v/\sigma_v)$; it is about 48--53\% on PACS, so $\mu_v\approx0$.
+
+\paragraph{Check 1: signal quality.} The model predicts the share of helpful pairs among the top 25\% by each signal from two measured numbers, the rank correlation and the 52\% base rate. Nothing is fitted.
+\begin{center}\begin{tabular}{lccc}\toprule
+Signal & Rank correlation & Predicted & Measured\\\midrule
+TGP judge, whole domain & 0.20 & 62.6\% & 61\%\\ TGP judge, 128 images & 0.16 & 60.5\% & 60\%\\ Cosine form & 0.19 & 62.0\% & 62\%\\
+Same-domain judge & 0.23 & 64.2\% & 62\%\\ Mixed judge (L2RW) & 0.17 & 61.0\% & 60\%\\ Hardness & 0.01 & 52.5\% & 52\%\\\bottomrule\end{tabular}\end{center}
+
+\paragraph{Check 2: judge size.} If a judge of $m$ images has reliability $r_m=m/(m+m_0)$, its correlation with the target is $\sqrt{r_m}$ times that of an infinite judge. Fitting $m_0$ to the agreement between two judges gives
+$m_0\approx80$ and $\sqrt{r_{128}}\approx0.78$. This predicts $0.20\to0.157$ (measured 0.16) and, in the corrected study, $0.22\to0.173$ (measured 0.18). A larger judge can raise the signal by at most a factor of about 1.3.
+\textbf{Judge noise is not the main limit.}
+
+\paragraph{Check 3: a prediction that fails.} If TGP's signal were just a weak, unbiased version of the perfect one, its gain over noise at $\lambda=1$ should be about $0.21\times3.23\approx+0.7$ points. The measured difference is $-1.31$ $[-2.26,-0.35]$.
+So average signal quality does not explain TGP's result. Something systematic is wrong; Propositions~\ref{prop:fade} and~\ref{prop:noise} are the candidates.
+
+\section{Numerical checks and scope}
+All statements were checked on synthetic problems. The identity in Proposition~\ref{prop:identity} holds to $10^{-16}$ using the project's own adapter and loss code. On a convex problem with a pooled judge, the TGP and ERM solutions agree to $10^{-15}$ for
+$\lambda=0.03$ and $0.3$. The bound of Theorem~\ref{thm:main} held for $\lambda$ from 0.1 to 100 and became nearly tight at 100. The sign criterion of Theorem~\ref{thm:infl} picked the winner on 392 of 400 random targets at $\lambda=0.02$; TGP won on 279 of them, so
+\textbf{TGP can beat ERM}.
+
+\paragraph{What the theory does not cover.}
+\begin{itemize}[nosep]
+\item It describes stationary points and single steps. Training stops early, and two methods with the same stationary points may reach different ones when $\F$ is not convex.
+\item It assumes full-batch gradients and equally weighted domains. The code uses mini-batches, AdamW and weight decay. A fixed positive-definite preconditioner does not change stationary points; weight decay does, unless the judge includes it.
+\item Theorem~\ref{thm:main} concerns the adapter. With a frozen backbone it extends to the predictor, since the classifier is trained by cross-entropy alone and the projection head does not affect predictions. With fine-tuning, pair gradients also reach the backbone, where no utility
+is computed. \textbf{The negative result does not apply there.}
+\item Theorem~\ref{thm:half} assumes a quadratic target risk and a symmetric prior.
+\end{itemize}
+
+\section{Tests that could prove the theory wrong}
+\begin{enumerate}[nosep]
+\item \textbf{Judge disagreement.} Log $\n{\nabla\F}$ and $\n{c-\nabla\F}$ on the adapter late in training, using large batches. For a mixed judge (gated or L2RW weights), Theorem~\ref{thm:main} predicts that the first stays below the second. For rotating TGP, check the bound of Theorem~\ref{thm:rot}.
+\item \textbf{Cancellation.} At a trained ERM model, sum the three judges' gradients. The sum should be small compared with each one.
+\item \textbf{Large-gradient bias.} At $\lambda=1$, measure the rank correlation between TGP's weights and $\n{g_p}$ over training. Proposition~\ref{prop:noise} predicts that it rises as the signal fades. If it does not, that explanation is wrong. If it does, normalizing by $\n{g_p}$ should close the gap to random weights.
+\item \textbf{Signal dial.} Accuracy should rise roughly linearly with the achieved correlation. TGP should fall \emph{below} that line.
+\item \textbf{Leakage.} Cross-entropy on the same target images should recover most of the perfect signal's gain (Corollary~\ref{cor:perfect}).
+\end{enumerate}
+
+\section{Relation to earlier work}
+The reweighting rule is that of Ren et al.~\cite{ren}, applied to pairs. Gouk et al.~\cite{gouk} give minimax results under which no general-purpose method substantially improves on ERM; the results here are narrower but explain the mechanism for this family of methods. Zhai et al.~\cite{zhai}
+study why generalized reweighting ends up close to ERM in overparameterized models. The influence form in Theorem~\ref{thm:infl} follows Koh and Liang~\cite{koh}. The novelty of Theorems~\ref{thm:main} and~\ref{thm:rot} has had only a brief literature search and must be checked before any claim is made.
+
+\begin{thebibliography}{9}\small
+\bibitem{ren} M. Ren, W. Zeng, B. Yang, R. Urtasun. Learning to Reweight Examples for Robust Deep Learning. ICML 2018.
+\bibitem{gouk} H. Gouk et al. On the Limitations of General Purpose Domain Generalisation Methods. arXiv:2202.00563.
+\bibitem{zhai} R. Zhai, C. Dan, Z. Kolter, P. Ravikumar. Understanding Why Generalized Reweighting Does Not Improve Over ERM. ICLR 2023.
+\bibitem{koh} P. W. Koh, P. Liang. Understanding Black-box Predictions via Influence Functions. ICML 2017.
+\end{thebibliography}
+\end{document}

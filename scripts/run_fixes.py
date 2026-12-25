@@ -10,6 +10,7 @@
     python scripts/run_fixes.py badpairs    40% wrong-class partners at lambda 1
     python scripts/run_fixes.py ft_oracle --shard 0/5     perfect signal vs noise with full fine-tuning
     python scripts/run_fixes.py dial        analysis at lambda 1: signal quality against accuracy, and a target-label control
+    python scripts/run_fixes.py pair_content --shard 0/5   target oracle vs noise on correct and wrong-class pairs
     python scripts/run_fixes.py confirm --shard 0/5       fine-tuned ERM, TGP and TGP-shuffled on five NEW seeds
     python scripts/run_fixes.py finetune --shard 0/5      corrected fine-tuned comparison, 3 seeds
     python scripts/run_fixes.py <stage> --dry             count the runs only
@@ -35,6 +36,14 @@ FIX = ["--fix_sampling", "--probe_holdout", "0.2", "--probe_size", "128"]
 TGP = ["--floor", "0", "--clip", "3"]
 NEG = ["--denominator", "neg"]
 LAMBDAS = [0.03, 0.1, 0.25, 0.5]
+PAIR_CONTENT_SHARDS = 5
+PAIR_CONTENT_SEEDS = range(20, 30)
+PAIR_CONTENT_CELLS = (
+    ("perfect_correct", "1", "0"),
+    ("noise_correct", "0", "0"),
+    ("perfect_wrong", "1", "1"),
+    ("noise_wrong", "0", "1"),
+)
 # name -> (method, extra flags, whose lambda it uses)
 VARIANTS = {
     "erm": ("erm", [], None),
@@ -105,6 +114,12 @@ def build(stage, base):
         return [j for s in range(5) for t in DOMAINS for j in
                 [job(out, "erm", t, s, None, x)] + [job(out, v, t, s, 1.0, x) for v in ("supcon", "tgp", "tgp_shuffled", "erm_target")]
                 + [job(out, "oracle", t, s, 1.0, x + TGP + ["--oracle_mix", m], label=n) for n, m in dial]]
+    if stage == "pair_content":
+        flags = NEG + TGP + ["--oracle_split", "--audit_pair_content"]
+        # Interleave five seeds so shard i owns seeds 20+i and 25+i, with all four cells and targets.
+        return [job(out, "oracle", t, s, 1.0, flags + ["--oracle_mix", mix, "--corrupt", corrupt], label=name)
+                for seeds in (PAIR_CONTENT_SEEDS[:PAIR_CONTENT_SHARDS], PAIR_CONTENT_SEEDS[PAIR_CONTENT_SHARDS:])
+                for t in DOMAINS for name, mix, corrupt in PAIR_CONTENT_CELLS for s in seeds]
     if stage == "confirm":  # the finetune stage on new seeds; seeds 0-2 suggested the question, so they do not count here
         ft = NEG + ["--backbone", "resnet18", "--steps", "5000", "--eval_every", "500", "--diag_every", "50", "--ema_decay", "0.999"]
         return [job(out, v, t, s, FT_LAMBDA.get(VARIANTS[v][2]), ft) for s in range(3, 8) for t in DOMAINS
@@ -167,6 +182,8 @@ def reference(stage, name):
         return "noise__" + tag
     if stage == "dial":
         return "noise"
+    if stage == "pair_content":
+        return "noise_" + name.split("_", 1)[1]
     if stage == "shortcut":
         return "erm__" + tag
     if stage in ("corrupt", "badpairs"):
@@ -188,7 +205,8 @@ def summary(stage, base):
     # complete seeds only, averaged over the four folds: folds of one seed are not independent samples
     seeds = {n: {s: np.mean([a[(t, s)] for t in DOMAINS]) for s in {k[1] for k in a}
                  if all((t, s) in a for t in DOMAINS)} for n, a in acc.items()}
-    ref = {"lamsweep": "noise at the same lambda", "ft_oracle": "noise", "dial": "noise", "shortcut": "erm at the same keep level",
+    ref = {"lamsweep": "noise at the same lambda", "ft_oracle": "noise", "dial": "noise",
+           "pair_content": "noise at the same corruption level", "shortcut": "erm at the same keep level",
            "corrupt": "tgp at the same corruption", "badpairs": "tgp at the same corruption"}.get(stage, "tgp")
     print(f"\n{stage}: target accuracy at the best source-val checkpoint. diff = row minus "
           f"{ref}, 95% t-interval over "
@@ -210,6 +228,19 @@ def summary(stage, base):
         std = np.std(list(v.values()), ddof=1) if len(v) > 1 else float("nan")
         print(f"{n:<24}" + "".join(f"{x:>9.2f}" for x in fold)
               + f"{np.mean(fold):>8.2f}{min(fold):>8.2f}{std:>7.2f}{len(v):>7}   {text}")
+    if stage == "pair_content":
+        expected = set(PAIR_CONTENT_SEEDS)
+        if any(set(seeds.get(name, {})) != expected for name, _, _ in PAIR_CONTENT_CELLS):
+            print("\nThe planned comparison requires complete results for all four cells and ten seeds.")
+            return
+        correct = np.array([seeds["perfect_correct"][s] - seeds["noise_correct"][s] for s in PAIR_CONTENT_SEEDS])
+        wrong = np.array([seeds["perfect_wrong"][s] - seeds["noise_wrong"][s] for s in PAIR_CONTENT_SEEDS])
+        print("\nPre-specified comparisons, paired by seed, 95% t-interval (percentage points)")
+        for name, d in (("oracle gain on correct pairs", correct), ("oracle gain on wrong pairs", wrong),
+                        ("interaction (correct gain minus wrong gain)", correct - wrong)):
+            mean = d.mean()
+            half = stats.t.ppf(0.975, len(d) - 1) * d.std(ddof=1) / len(d) ** 0.5
+            print(f"  {name}: {mean:+.2f} [{mean - half:+.2f}, {mean + half:+.2f}], {len(d)} seeds")
     if stage in ("dial", "confirm"):
         print("\npre-specified comparisons, paired by seed, 95% t-interval")
         for a, b in {"dial": [("perfect", "erm_target"), ("erm_target", "erm"), ("perfect", "noise"), ("tgp", "tgp_shuffled"), ("tgp", "noise")],
@@ -243,7 +274,7 @@ def summary(stage, base):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("stage", choices=["tune", "oracle", "core", "corrupt", "original", "finetune", "lamsweep", "shortcut",
-                                      "badpairs", "ft_oracle", "dial", "confirm"])
+                                      "badpairs", "ft_oracle", "dial", "pair_content", "confirm"])
     ap.add_argument("--base", default="results/fixes")
     ap.add_argument("--shard", default="0/1", help="i/n: run every n-th job, starting from i")
     ap.add_argument("--dry", action="store_true")

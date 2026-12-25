@@ -89,6 +89,8 @@ def get_args(argv=None):
                     help="fraction of each class kept outside its home domain (1 = normal data); use for ALL methods")
     ap.add_argument("--corrupt", type=float, default=0.0,
                     help="fraction of positive pairs whose partner is swapped for a wrong-class image")
+    ap.add_argument("--audit_pair_content", action="store_true", default=argparse.SUPPRESS,
+                    help="verify every pair has the requested class match and count its partner only once in the denominator")
     ap.add_argument("--eval_every", type=int, default=100)
     ap.add_argument("--diag_every", type=int, default=10, help="store pair diagnostics every k steps")
     ap.add_argument("--ema_decay", type=float, default=0.0,
@@ -119,6 +121,10 @@ def run_dir(args):
 
 
 def train(args):
+    audit_pairs = getattr(args, "audit_pair_content", False)
+    if audit_pairs and (args.method != "oracle" or not args.oracle_split or args.corrupt not in (0, 1)
+                        or args.denominator != "neg"):
+        raise ValueError("pair-content audit requires oracle, a target split, the neg denominator and corruption 0 or 1")
     out = run_dir(args)
     os.makedirs(out, exist_ok=True)
     dev = args.device
@@ -178,6 +184,10 @@ def train(args):
     best_ema = {"val": -1.0}
     t_step = t_score = 0.0
     n_scored = 0
+    if audit_pairs:
+        pairs_per_step = []
+    pair_count = wrong_pair_count = 0
+    wrong_weight_sum = 0.0
 
     for step in range(args.steps):
         sync(dev)
@@ -204,6 +214,14 @@ def train(args):
             if args.corrupt and len(pairs):
                 pairs, bad = corrupt_pairs(pairs, y[:n_ab], torch.arange(B, n_ab, device=dev), args.corrupt, corrupt_gen)
                 sim = (z[pairs[:, 0]] * z[pairs[:, 1]]).sum(1).detach()
+            if audit_pairs:
+                bad = y[pairs[:, 0]] != y[pairs[:, 1]]
+                wrong = int(bad.sum().item())
+                if wrong != int(args.corrupt) * len(pairs):
+                    raise ValueError(f"step {step + 1}: expected corruption {args.corrupt}, got {wrong}/{len(pairs)} wrong pairs")
+                pairs_per_step.append(len(pairs))
+                pair_count += len(pairs)
+                wrong_pair_count += wrong
             y_den = y[:n_ab] if args.denominator == "neg" else None
             util = None
             if len(pairs) == 0:
@@ -236,7 +254,8 @@ def train(args):
                 g_probe = probe_gradient(model, fp, yp)
                 if (step + 1) % args.eval_every == 0:
                     probe_norm = sum((g ** 2).sum() for g in g_probe.values()).sqrt().item()
-                util = pair_utilities(model, f[:n_ab].detach(), pairs, g_probe, args.tau, y_den)
+                util = pair_utilities(model, f[:n_ab].detach(), pairs, g_probe, args.tau, y_den,
+                                      unique_positive=audit_pairs)
                 if args.method == "oracle" and args.oracle_mix < 1:
                     pure = util / util.square().mean().sqrt().clamp_min(1e-12)
                     noise = torch.randn(len(util), generator=perm_gen, device=dev)
@@ -261,7 +280,12 @@ def train(args):
             else:
                 w = torch.ones(len(pairs), device=dev)
             if len(pairs):
-                loss_con = (w.detach() * pair_losses(z, pairs, args.tau, y_den)).mean()
+                loss_con = (w.detach() * pair_losses(z, pairs, args.tau, y_den,
+                                                    unique_positive=audit_pairs)).mean()
+            if audit_pairs:
+                if not torch.isfinite(w).all():
+                    raise ValueError(f"step {step + 1}: non-finite pair weights")
+                wrong_weight_sum += w[bad].sum().item()
 
             if util is not None and step % args.diag_every == 0:
                 diag["step"].append(np.full(len(pairs), step))
@@ -284,6 +308,8 @@ def train(args):
             loss_con = F.cross_entropy(model.classifier(model.adapter(backbone_feats(xt))), yt)
 
         loss = loss_cls + args.lam * loss_con
+        if audit_pairs and not torch.isfinite(loss):
+            raise ValueError(f"step {step + 1}: non-finite training loss")
         opt.zero_grad(set_to_none=True)
         scaler.scale(loss).backward()
         scaler.step(opt)
@@ -320,6 +346,18 @@ def train(args):
         "ms_scoring_per_scored_step": 1000 * t_score / max(n_scored, 1),
         "history": history,
     }
+    if audit_pairs:
+        if not pair_count:
+            raise ValueError("No pairs were evaluated")
+        result["pair_content"] = {
+            "candidate_pairs": pair_count,
+            "pairs_per_step": pairs_per_step,
+            "wrong_pairs": wrong_pair_count,
+            "wrong_pair_fraction": wrong_pair_count / pair_count,
+            "mean_wrong_pair_weight": wrong_weight_sum / wrong_pair_count if wrong_pair_count else None,
+            "judge_images": len(oracle_idx),
+            "target_eval_images": len(bank.test_idx),
+        }
     if ema is not None:
         result.update({"best_val_ema": best_ema["val"], "test_at_best_val_ema": best_ema["test"],
                        "best_step_ema": best_ema["step"], "final_val_ema": history[-1]["val_ema"],
@@ -335,8 +373,12 @@ def train(args):
         d = {k: np.concatenate(v) for k, v in diag.items()}
         np.savez_compressed(os.path.join(out, "diag.npz"), **d)
         result["diag_summary"] = summarize_diag(d)
-    with open(os.path.join(out, "result.json"), "w") as f:
+    result_path = os.path.join(out, "result.json")
+    write_path = result_path + ".tmp" if audit_pairs else result_path
+    with open(write_path, "w") as f:
         json.dump(result, f, indent=1)
+    if audit_pairs:
+        os.replace(write_path, result_path)
     print(f"[{args.method}{'_' + args.tag if args.tag else ''} | {args.target} | seed {args.seed}] "
           f"val={best['val']:.4f} test@val={best['test']:.4f} (step {best['step']}) "
           f"final test={result['final_test']:.4f} {result['ms_per_step']:.2f} ms/step")

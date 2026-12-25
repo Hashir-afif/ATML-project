@@ -1,0 +1,16 @@
+shard 0: 12/12 runs, OK
+shard 1: 12/12 runs, OK
+shard 2: 12/12 runs, OK
+shard 3: 12/12 runs, OK
+shard 4: 12/12 runs, OK
+shards still missing: none
+
+confirm: target accuracy at the best source-val checkpoint. diff = row minus tgp, 95% t-interval over seeds
+variant                   art_pai  cartoon    photo   sketch     avg   worst    std  seeds   diff
+tgp_shuffled                82.25    76.32    95.39    75.00   82.24   75.00   0.65      5   +0.35 [-0.41, +1.11]
+tgp                         81.56    76.02    94.91    75.06   81.89   75.06   0.56      5
+erm                         82.04    75.90    95.33    74.21   81.87   74.21   1.44      5   -0.02 [-1.72, +1.68]
+
+pre-specified comparisons, paired by seed, 95% t-interval
+  tgp - erm: +0.02 [-1.68, +1.72], 5 seeds
+  tgp - tgp_shuffled: -0.35 [-1.11, +0.41], 5 seeds

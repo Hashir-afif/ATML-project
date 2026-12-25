@@ -67,7 +67,7 @@ Put your name in this table (edit it on GitHub, on the `empirical-study` branch)
 
 | Shard | Person | Status |
 |---|---|---|
-| 0 | Hyder | Running |
+| 0 | Hyder | Complete |
 | 1 | Hyder | Complete |
 | 2 | Hyder | Complete |
 | 3 | Hyder | Complete |

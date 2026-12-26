@@ -1,6 +1,6 @@
 # Why was Reddit negative? Gap check, then narrow training with new judges
 
-**Status:** step 1 is done (results at the end); step 2 has not started. The plan was fixed on 26 December 2026, before any run (commit 8e946c6). This is a **follow-up planned after seeing negative Reddit results**, including Job C. It does not replace them:
+**Status:** step 1 is done (results at the end); step 2 and the replay are done too. The plan was fixed on 26 December 2026, before any run (commit 8e946c6). This is a **follow-up planned after seeing negative Reddit results**, including Job C. It does not replace them:
 Job C stays in the paper, and this gets its own table. Linear model, frozen features of Job C, learning rate tuned for every method on the training subreddits' held-out pairs only.
 
 **Question:** did weighting fail on Reddit because there was nothing to gain, because the votes were noisy, or because the judge knew nothing new?
@@ -111,3 +111,32 @@ python -m headroom.gap summary
 
 The HH gaps are large because the source model is **below 50%**: the two kinds of preference partly contradict each other. That is a conflict, not missing knowledge, and we have no unseen domains there to serve as judges.
 3 of the 80 HH runs stayed at the edge of the learning-rate grid.
+
+## Results of step 2 (480 tuned runs; [summary](docs/results/gap/summary_step2.txt), [all runs](docs/results/gap/runs_step2.csv))
+
+| Main comparison | Result | Prediction |
+|---|---|---|
+| 1. narrow: `tgp_unseen` - `random` | +1.01 [-0.53, +2.54] | failed |
+| 2. narrow: `tgp_fixed` - `random` | **+0.99 [+0.42, +1.56]** | held |
+| 3. narrow: `tgp_unseen` - `all_plus_judges` | -0.74 [-1.76, +0.28] | held |
+| 4. broad: `tgp_fixed` - `random` | -0.39 [-1.18, +0.40] | held |
+| 5. narrow: `tgp_unseen` - `source_only` | +0.64 [-0.43, +1.72] | none made |
+
+**Claim by the fixed rules:** `tgp_fixed` beats `random` (all 6 targets) but not `random_soft` (+0.55 [-0.17, +1.27]), so we do not credit the judge: "milder weights explain the gain, not the judge".
+The interval for that comparison is wide, and `random_soft` does not clearly beat `random` either (+0.45 [-0.51, +1.40]). So the data do not separate the two explanations; the rule decides what we may claim.
+
+Also: training on the judge pairs beats `tgp_fixed` in all 6 targets (+0.75 [+0.42, +1.08]) and plain training (+1.38 [+0.66, +2.10]). In the broad setting the correction removes most of the harm (`tgp_fixed` - `tgp_unseen` +0.94 [+0.26, +1.63]).
+
+## Results of the replay ([output](docs/results/gap/why.txt), [runs](docs/results/gap/why_runs.csv))
+
+All 90 replayed runs give exactly the saved accuracy. TGP with 8 unseen judges minus random weights, broad setting:
+
+| Measure | Result | Prediction |
+|---|---|---|
+| Source-validation accuracy | -1.99 [-2.22, -1.77] | held |
+| Loss on the judge pairs it used | -0.026 [-0.042, -0.011] | held |
+| Distance from the plainly trained model | +0.70 [+0.35, +1.05] (1.04 against 0.34) | held |
+| Secondary: loss on **other** pairs of the same judge subreddits | **+0.014 [+0.010, +0.017]** | - |
+
+TGP fits the judge pairs it sees better and other pairs from the same subreddits worse: it overfits its judge. This is consistent with the hypothesis. It does not prove that this causes the lower target accuracy, and we did not test
+directly whether TGP keeps favouring the same items.

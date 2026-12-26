@@ -1,0 +1,12 @@
+90 replayed runs; largest difference to the saved accuracy: 0.000 points
+                  acc  source_val      lr  judge_loss  other_judge_loss  length  distance  one_minus_cosine
+method                                                                                                     
+tgp_unseen_8  65.4806     65.0904  0.0137      0.5759            0.6120  0.4769    1.0359            0.3980
+random        66.9304     67.0843  0.0092      0.6021            0.5984  0.5472    0.3354            0.0398
+all           67.1070     67.1476  0.0140      0.6017            0.5986  0.5789    0.0000            0.0000
+  1 source-validation accuracy, points (predicted: lower)      -1.9938 [-2.2197, -1.7679]  as predicted
+  2 loss on the judge pairs (predicted: lower)                 -0.0262 [-0.0420, -0.0105]  as predicted
+  3 distance from the 'all' model (predicted: larger)          +0.7005 [+0.3506, +1.0505]  as predicted
+  secondary: 1 - cosine to the 'all' weights                   +0.3582 [+0.2872, +0.4292]
+  secondary: loss on unused pairs of the judge subreddits      +0.0136 [+0.0099, +0.0174]
+VERDICT: consistent with all three predictions

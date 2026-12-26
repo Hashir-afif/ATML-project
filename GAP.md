@@ -1,0 +1,61 @@
+# Why was Reddit negative? Gap check, then narrow training with new judges
+
+**Status:** fixed on 26 December 2026, before any run. This is a **follow-up planned after seeing negative Reddit results**, including Job C. It does not replace them:
+Job C stays in the paper, and this gets its own table. Linear model, frozen features of Job C, learning rate tuned for every method on the training subreddits' held-out pairs only.
+
+**Question:** did weighting fail on Reddit because there was nothing to gain, because the votes were noisy, or because the judge knew nothing new?
+
+**What Job C already says:** with broad training (5 subreddits), 8 judge subreddits that are never trained on still leave TGP 1.45 points below random weights. So "the judge knew nothing new" is not enough by itself.
+
+## Data
+
+SHP. Only pairs with score ratio >= 2 and at most 5 pairs per post, for training, judging, choosing rates and testing. Targets: the 6 pilot subreddits. Halves of each target and the reserved prompts are the same as before.
+- **broad**: train on the other 5 subreddits. **narrow**: train on one of them, a different one for each of the 5 seeds.
+- Judges: the 8 subreddits of Job C, 400 pairs each. Never trained on by TGP, never targets.
+- Every method trains on the same source pairs: a fifth of the prompts is always left out, because `tgp_original` needs it.
+
+## Step 1: is there a gap? (uses target labels, analysis only)
+
+| Method | Trains on |
+|---|---|
+| `source_only` | the training subreddits |
+| `source_plus_target` | the same + the labelled target half, every pair equally likely. **Main gap = this - `source_only`** |
+| `half_target` | the same, but half of every batch is target data (secondary) |
+| `target_only` | only the labelled target half (secondary) |
+
+The secondary rows show whether the main gap is small only because the target is a small part of the batch. The same check runs on **all score ratios** (secondary), to see what the ratio filter changes. That version also has
+its own test pairs, so compare gaps, not accuracies. Intervals: over the 6 targets, after averaging seeds.
+
+**HH-RLHF:** the same check with its existing features, helpful to harmless (1 target, interval over seeds) and harmless to helpful (3 targets).
+
+**Rule for "narrow", main gap:**
+- interval includes 0, or the mean is below 1.5 points: Reddit cannot answer the question. Do not run step 2 here.
+- otherwise: step 2 can run, **after the team has seen step 1**.
+
+## Step 2: does a new judge help? (480 tuned runs, NOT started before a person says so)
+
+| Method | |
+|---|---|
+| `source_only`, `random` | plain training; random weights |
+| `all_plus_judges` | plain training on the same pairs + the 3,200 judge pairs, every pair equally likely |
+| `source_plus_target` | as in step 1, analysis only |
+| `tgp_original` | judge = reserved pairs of the training subreddits, one per step in turn; in broad, that subreddit is not in the batch of this step |
+| `tgp_unseen` | judge gradient c = average over the 8 unseen subreddits |
+| `tgp_fixed` | as `tgp_unseen`, but usefulness against (H + 0.1 trace(H)/d I)^-1 c, with H the logistic-loss Hessian on 2,500 training pairs, refreshed every 200 steps; weight = 0.5 + 0.5 min(w, 3) |
+| `random_soft` | **our addition:** random scores with the weight rule of `tgp_fixed`. Without it, a gain of `tgp_fixed` over `random` could come from milder weights alone |
+
+| Main comparison, intervals over the 6 targets | Prediction |
+|---|---|
+| 1. narrow: `tgp_unseen` - `random` | above 0 |
+| 2. narrow: `tgp_fixed` - `random` | above 0 |
+| 3. narrow: `tgp_unseen` - `all_plus_judges` | not above 0 |
+| 4. broad: `tgp_fixed` - `random` | includes 0 |
+
+If 1 or 2 holds, also read `tgp_unseen` - `source_only` and `tgp_fixed` - `random_soft`. If 3 holds, simply training on the judge data is at least as good, and we say so in the same sentence.
+Every row is reported. No setting changes after seeing results.
+
+## Commands
+```bash
+python -m headroom.gap gap --data ../ATML-dec26/data/shp14.pt --hh_cache ../ATML_project/headroom/cache
+python -m headroom.gap summary
+```

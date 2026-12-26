@@ -1,6 +1,6 @@
 # Why was Reddit negative? Gap check, then narrow training with new judges
 
-**Status:** fixed on 26 December 2026, before any run. This is a **follow-up planned after seeing negative Reddit results**, including Job C. It does not replace them:
+**Status:** step 1 is done (results at the end); step 2 has not started. The plan was fixed on 26 December 2026, before any run (commit 8e946c6). This is a **follow-up planned after seeing negative Reddit results**, including Job C. It does not replace them:
 Job C stays in the paper, and this gets its own table. Linear model, frozen features of Job C, learning rate tuned for every method on the training subreddits' held-out pairs only.
 
 **Question:** did weighting fail on Reddit because there was nothing to gain, because the votes were noisy, or because the judge knew nothing new?
@@ -59,3 +59,23 @@ Every row is reported. No setting changes after seeing results.
 python -m headroom.gap gap --data ../ATML-dec26/data/shp14.pt --hh_cache ../ATML_project/headroom/cache
 python -m headroom.gap summary
 ```
+
+## Results of step 1 (560 tuned runs, RTX 4060; [summary](docs/results/gap/summary_step1.txt), [all runs](docs/results/gap/runs_step1.csv))
+
+| Main gap: `source_plus_target` - `source_only` | Narrow (1 subreddit) | Broad (5 subreddits) |
+|---|---|---|
+| **score ratio >= 2** | **+2.87 [+1.82, +3.92]** | +0.68 [-0.19, +1.56] |
+| all score ratios (secondary) | +2.84 [+1.81, +3.87] | +0.81 [+0.21, +1.41] |
+
+- **By the rule, step 2 can run on Reddit:** the narrow gap is above 1.5 points and its interval excludes 0. It is positive for all 6 targets (+2.1 to +4.8).
+- **Broad training leaves little to gain**, also when half of each batch is target data (+1.07 [-0.48, +2.63]) or only target data is used (+0.26 [-1.47, +1.99]).
+- **Near-tied votes do not explain the small gap.** The gaps are about the same with and without the ratio filter.
+- Limit: part of the narrow gap may come from simply having more and more varied data, not from the target itself. In step 2, `all_plus_judges` shows how much.
+
+| HH-RLHF | Source only | Main gap |
+|---|---|---|
+| helpful to harmless (interval over 5 seeds) | 38.4% | +11.84 [+6.05, +17.64] |
+| harmless to helpful (interval over 3 targets) | 41.7% | +11.99 [+0.23, +23.76] |
+
+The HH gaps are large because the source model is **below 50%**: the two kinds of preference partly contradict each other. That is a conflict, not missing knowledge, and we have no unseen domains there to serve as judges.
+3 of the 80 HH runs stayed at the edge of the learning-rate grid.

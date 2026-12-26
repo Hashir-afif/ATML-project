@@ -21,6 +21,18 @@ RESULTS = ROOT / "docs/results/fixes"
 SHARDS = 5
 METHODS = ("tgp", "tgp_shuffled")
 BASE = "results/fixes"
+# The only difference between these two revisions is the status table in LAMBDA_ONE.md.
+STUDY_COMMITS = {
+    "73d16e8564a011d1bac46298d5791942685cc9dc",
+    "3fd381b2d6cee620712cf93ffd65d0e155238285",
+}
+
+
+def check_provenance(manifests):
+    commits = {m["commit"] for m in manifests}
+    environments = {(m["torch"], m["cuda"], m["images_sha256"]) for m in manifests}
+    if len(environments) != 1 or (len(commits) != 1 and commits != STUDY_COMMITS):
+        raise ValueError("Inconsistent code, environment or image cache")
 
 
 def jobs(shard, gpu=None):
@@ -192,7 +204,7 @@ def main():
         if len(assignments) != 64 or set(assignments) != expected:
             raise ValueError("New jobs do not match the historical seed-target grid")
     new = {}
-    provenance = set()
+    manifests = []
     for shard in range(SHARDS):
         if options.dry:
             print(f"Shard {shard}: {len(list(jobs(shard)))} runs")
@@ -204,14 +216,20 @@ def main():
             print(f"Missing {path.name}")
             continue
         manifest, records = read_shard(path, shard)
-        provenance.add(tuple(manifest[k] for k in ("commit", "torch", "cuda", "images_sha256")))
+        manifests.append(manifest)
         new.update(records)
         print(f"Verified {path.name}: {len(records)} runs")
     if options.dry:
         return
-    if len(new) != 64 or len(provenance) != 1:
-        raise SystemExit("Need 64 unique runs from the same code, environment and image cache")
+    if len(new) != 64:
+        raise SystemExit("Need 64 unique runs")
+    check_provenance(manifests)
     report = summary(old, new)
+    report += "\nSource commits by shard\n"
+    for m in manifests:
+        report += f"Shard {m['shard']}: {m['commit']}\n"
+    if len({m["commit"] for m in manifests}) > 1:
+        report += "Only the shard status table in LAMBDA_ONE.md differs between revisions.\n"
     print(report)
     destination = options.folder / "lambda_one_summary.txt"
     if destination.exists() and destination.read_text() == report:

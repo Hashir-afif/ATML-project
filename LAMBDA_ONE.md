@@ -1,6 +1,14 @@
 # Does TGP help when the pair loss is strong and the network is fine-tuned?
 
-**Status:** proposed on 26 December 2026, before the new runs. Branch `lambda-one` from `empirical-study` at `a732ca9`. Commit the plan and exact run list before launching.
+**Status:** Completed. All 64 new runs and 96 historical baselines passed verification. The original plan below was proposed on 26 December 2026, before training, on `lambda-one` from `empirical-study` at `a732ca9`.
+
+## Results
+
+At λ = 1, TGP averaged **81.64%** target accuracy across eight seeds and four PACS styles, compared with **81.84%** for shuffled TGP. The paired difference was **−0.20 percentage points** (95% CI −0.73 to +0.34). The estimate went in the predicted direction in both seed groups. The interval allows for a small gain or a larger loss, so the experiment establishes neither superiority nor equivalence.
+
+Increasing λ from 0.1 to 1 changed the TGP advantage over shuffling by −0.27 points (exploratory 95% CI −1.27 to +0.73). This gives no clear evidence that a stronger pair loss makes weight assignment more beneficial. TGP at λ = 1 also showed no clear gain over ERM (−0.10 points, 95% CI −1.02 to +0.81). Historical training environments may differ. The source-selected λ = 0.1 remains the primary benchmark.
+
+See the [full summary](docs/results/fixes/lambda_one_summary.txt) for the domain scores, seed differences, timing, losses and source revisions. Shards 0–3 used `73d16e8` and shard 4 used `3fd381b`. Only the shard status table in this document changed between them. The verifier accepts this specific pair of revisions and requires matching PyTorch, CUDA and image cache hashes across shards.
 
 ## Why
 
@@ -61,10 +69,10 @@ Use five Kaggle T4 ×2 jobs. Number the 32 seed-target combinations from zero in
 
 | Shard | Matched pairs | Runs | Person | Status |
 |---|---:|---:|---|---|
-| 0 | 7 | 14 | Hyder | Running |
-| 1 | 7 | 14 | Hyder | Running |
-| 2 | 6 | 12 | Hyder | Running |
-| 3 | 6 | 12 | Hyder | Running |
+| 0 | 7 | 14 | Hyder | Completed |
+| 1 | 7 | 14 | Hyder | Completed |
+| 2 | 6 | 12 | Hyder | Completed |
+| 3 | 6 | 12 | Hyder | Completed |
 | 4 | 6 | 12 | Haseeb Ullah Khan | Completed |
 
 At the historical median of 236–246 ms per step, allow about 21–22 single-GPU hours of training overall, or roughly 2–2.5 hours per dual-T4 shard before setup and evaluation. Run the following from a Git checkout of `lambda-one`. On Kaggle select GPU T4 x2, enable Internet and use a private checkout as in the [confirmation guide](EMPIRICAL_STUDY.md). Use the same commit on all five jobs. Change 0 to the assigned shard number.

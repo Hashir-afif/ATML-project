@@ -50,6 +50,16 @@ def test_smoke(tmp_path, monkeypatch):
     launcher.smoke()
 
 
+def test_provenance():
+    a, b = sorted(study.STUDY_COMMITS)
+    first = dict(commit=a, torch="2.11", cuda="13", images_sha256="a" * 64)
+    second = dict(first, commit=b)
+    study.check_provenance([first, second])
+    for field in first:
+        with pytest.raises(ValueError, match="Inconsistent"):
+            study.check_provenance([first, {**second, field: "0" * len(first[field])}])
+
+
 def test_merge(tmp_path, monkeypatch):
     old = study.baselines()
     np.testing.assert_allclose(study.accuracy(old, "tgp")[3:].mean(), 81.89, atol=0.005)

@@ -61,8 +61,8 @@ Use five Kaggle T4 ×2 jobs. Number the 32 seed-target combinations from zero in
 
 | Shard | Matched pairs | Runs | Person | Status |
 |---|---:|---:|---|---|
-| 0 | 7 | 14 | Hashir | Claimed |
-| 1 | 7 | 14 | Hashir | Claimed |
+| 0 | 7 | 14 | | |
+| 1 | 7 | 14 | | |
 | 2 | 6 | 12 | Hyder | Running |
 | 3 | 6 | 12 | Hyder | Running |
 | 4 | 6 | 12 | Haseeb Ullah Khan | Assigned |

@@ -54,6 +54,38 @@ its own test pairs, so compare gaps, not accuracies. Intervals: over the 6 targe
 If 1 or 2 holds, also read `tgp_unseen` - `source_only` and `tgp_fixed` - `random_soft`. If 3 holds, simply training on the judge data is at least as good, and we say so in the same sentence.
 Every row is reported. No setting changes after seeing results.
 
+### Additions to step 2 (26 December, 14:20)
+
+**Order of events, stated openly:** the 480 runs of step 2 had already been started when these additions arrived. They were written and committed **before any step 2 result was opened**. They change no run, only how the runs are read.
+
+**One extra planned comparison:** narrow, `tgp_unseen` - `source_only` (= "all").
+
+**Claim rules**, narrow setting, 95% intervals over the 6 targets. "Beats" = the interval lies above 0. "Nothing" = none of the three TGP versions.
+
+| Outcome | Claim |
+|---|---|
+| `tgp_unseen` beats `random` and `source_only`, not `all_plus_judges` | "weighting passes on useful information from unseen judges; we found no advantage over training on the judge pairs". Training is called better only if that interval excludes 0 |
+| `tgp_unseen` beats `random`, not `source_only` | "better than random weights, no gain over plain training" |
+| nothing beats `random`, but `all_plus_judges` beats `source_only` | "the judge data was useful, but weighting could not deliver it" |
+| nothing beats `random` or `source_only` | "uninformative" |
+| `tgp_fixed` beats `random`, not `random_soft` | "milder weights explain the gain, not the judge" |
+| any other outcome | report the numbers and ask |
+
+## Why does TGP fall below random on broad Reddit? (finished Job C runs)
+
+Fixed on 26 December before the replay. The source-validation accuracies were already saved in the Job C files, and one of the 30 files had been opened.
+
+**Hypothesis:** TGP keeps favouring the same items, so it moves away from plain training and overfits the judge, while random weights average out. `tgp_unseen_8` against `random`, paired, seeds averaged, intervals over the 6 targets:
+
+| Measure | Prediction for TGP |
+|---|---|
+| 1. source-validation accuracy (saved) | lower |
+| 2. logistic loss on the judge pairs of `tgp_unseen_8` | lower |
+| 3. distance of the final weights from the `all` model, divided by the length of the `all` weights | larger |
+
+Replay: only `tgp_unseen_8`, `random`, `all`, same seeds, data and saved learning rates. Used only if every replayed accuracy is within 0.1 points of the saved one. **Rule:** if 1 is not lower, the hypothesis failed. All three as predicted: consistent. Otherwise: partly.
+Secondary: 1 - cosine to the `all` weights (3 without the effect of length), and the judge loss on pairs of the same judge subreddits that TGP did **not** use (shows overfitting).
+
 ## Commands
 ```bash
 python -m headroom.gap gap --data ../ATML-dec26/data/shp14.pt --hh_cache ../ATML_project/headroom/cache

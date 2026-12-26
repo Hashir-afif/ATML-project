@@ -259,6 +259,26 @@ def load(path):
     return pd.DataFrame(out)
 
 
+def claims(a):
+    """The claim rules of GAP.md. 'x beats y': the 95% interval of x - y over the targets lies above 0."""
+    def beats(x, y):
+        return bool(interval(a.loc[x] - a.loc[y])[1] > 0)
+    out, base = [], "source_only"
+    if beats("tgp_unseen", "random") and beats("tgp_unseen", base) and not beats("tgp_unseen", "all_plus_judges"):
+        out.append("weighting passes on useful information from unseen judges; we found no advantage over training on the judge pairs"
+                   + ("; training on them is better" if beats("all_plus_judges", "tgp_unseen") else ""))
+    if beats("tgp_unseen", "random") and not beats("tgp_unseen", base):
+        out.append("tgp_unseen: better than random weights, no gain over plain training")
+    none = not any(beats(m, "random") for m in JUDGED)
+    if none and beats("all_plus_judges", base):
+        out.append("the judge data was useful, but weighting could not deliver it")
+    if none and not any(beats(m, base) for m in (*JUDGED, "all_plus_judges")):
+        out.append("uninformative")
+    if beats("tgp_fixed", "random") and not beats("tgp_fixed", "random_soft"):
+        out.append("tgp_fixed: milder weights explain the gain, not the judge")
+    return out or ["OTHER OUTCOME: report the numbers and ask"]
+
+
 def summary(out):
     for name in ("gap/shp_ratio2", "gap/shp_all_ratios", "gap/hh"):
         df = load(os.path.join(out, name))
@@ -286,7 +306,9 @@ def summary(out):
         _, lo, hi = interval(d)
         held = {"above 0": lo > 0, "not above 0": lo <= 0, "includes 0": lo <= 0 <= hi}[says]
         print(f"  {i} {s}: {x} - {y:<18} {show(d)}   predicted: {says} -> {'held' if held else 'FAILED'}")
-    print("other comparisons")
+    print("  5 narrow: tgp_unseen - source_only ('all')   " + show(A["narrow"].loc["tgp_unseen"] - A["narrow"].loc["source_only"]) + "   added 26 December, no prediction")
+    print("\nCLAIM RULES (narrow), fixed in GAP.md:\n  " + "\n  ".join(claims(A["narrow"])))
+    print("\nother comparisons")
     for s in A:
         for x, y in [(m, "random") for m in METHODS if m != "random"] + [("tgp_fixed", "random_soft"), ("tgp_unseen", "source_only"), ("tgp_fixed", "source_only"),
                                                                          ("tgp_fixed", "all_plus_judges"), ("tgp_fixed", "tgp_unseen"), ("tgp_unseen", "tgp_original")]:

@@ -7,6 +7,7 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .claude/
+.DS_Store
 
 # local-only (not for the repo)
 docs/SUPERVISOR_SUMMARY.md

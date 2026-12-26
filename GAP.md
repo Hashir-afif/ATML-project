@@ -134,7 +134,7 @@ All 90 replayed runs give exactly the saved accuracy. TGP with 8 unseen judges m
 | Measure | Result | Prediction |
 |---|---|---|
 | Source-validation accuracy | -1.99 [-2.22, -1.77] | held |
-| Loss on the judge pairs it used | -0.026 [-0.042, -0.011] | held |
+| Loss on the judge pairs it used | -0.026 [-0.042, -0.010] | held |
 | Distance from the plainly trained model | +0.70 [+0.35, +1.05] (1.04 against 0.34) | held |
 | Secondary: loss on **other** pairs of the same judge subreddits | **+0.014 [+0.010, +0.017]** | - |
 

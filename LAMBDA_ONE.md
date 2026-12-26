@@ -63,8 +63,8 @@ Use five Kaggle T4 ×2 jobs. Number the 32 seed-target combinations from zero in
 |---|---:|---:|---|---|
 | 0 | 7 | 14 | | |
 | 1 | 7 | 14 | | |
-| 2 | 6 | 12 | | Running |
-| 3 | 6 | 12 | | Running |
+| 2 | 6 | 12 | Hyder | Running |
+| 3 | 6 | 12 | Hyder | Running |
 | 4 | 6 | 12 | | |
 
 At the historical median of 236–246 ms per step, allow about 21–22 single-GPU hours of training overall, or roughly 2–2.5 hours per dual-T4 shard before setup and evaluation. Run the following from a Git checkout of `lambda-one`. On Kaggle select GPU T4 x2, enable Internet and use a private checkout as in the [confirmation guide](EMPIRICAL_STUDY.md). Use the same commit on all five jobs. Change 0 to the assigned shard number.

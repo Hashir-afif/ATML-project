@@ -1,0 +1,38 @@
+EMA vs normal weights, 96 runs. Checkpoint chosen on source validation for each.
+variant                runs   normal     EMA    diff  EMA wins
+erm                      12    81.54   82.07   +0.53     8/12
+l2rw                     12    81.33   82.02   +0.68     7/12
+supcon                   12    81.40   81.99   +0.59     7/12
+supcon_hard              12    82.02   82.85   +0.83     9/12
+tgp                      12    82.87   82.68   -0.19     6/12
+tgp_gate                 12    81.78   81.82   +0.04     6/12
+tgp_gate_shuffled        12    82.45   82.78   +0.33     7/12
+tgp_shuffled             12    82.09   82.14   +0.05     7/12
+ALL                      96    81.94   82.29   +0.36    57/96
+mean over 12 (target, seed) cells: +0.36, 95% interval [-0.08, +0.79]
+
+96 models: 8 variants, seeds [0, 1, 2]
+done art_painting
+done cartoon
+done photo
+done sketch
+
+Target accuracy, final weights
+                                  art_pai  cartoon    photo   sketch     avg
+single: all methods                 82.01    76.09    95.24    75.71   82.26
+single: ERM                         82.71    75.34    95.41    75.41   82.22
+weights: 8 methods, 1 seed          84.54    78.04    96.17    78.52   84.32
+probs: 8 methods, 1 seed            84.49    77.56    95.75    77.78   83.89
+probs: ERM, 3 seeds                 84.03    76.15    95.87    77.20   83.31
+probs: 3 methods, 3 seeds           83.84    77.40    95.60    77.48   83.58
+probs: all                          84.47    78.07    95.81    78.26   84.15
+
+Target accuracy, EMA weights
+                                  art_pai  cartoon    photo   sketch     avg
+single: all methods                 82.04    76.15    95.25    75.76   82.30
+single: ERM                         82.65    75.74    95.45    75.22   82.26
+weights: 8 methods, 1 seed          84.52    78.03    96.19    78.48   84.31
+probs: 8 methods, 1 seed            84.51    77.32    95.77    77.77   83.84
+probs: ERM, 3 seeds                 84.08    76.62    95.87    77.02   83.40
+probs: 3 methods, 3 seeds           83.76    77.53    95.60    77.52   83.60
+probs: all                          84.52    78.24    95.81    78.34   84.23

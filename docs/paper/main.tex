@@ -1,0 +1,275 @@
+% When Does Gradient-Based Data Weighting Help on an Unseen Domain?   Build: python docs/paper/build.py, then pdflatex main (twice).
+% For the official template: put neurips_2026.sty next to this file and replace the geometry line by \usepackage[final]{neurips_2026}.
+\documentclass[10pt]{article}
+\usepackage[letterpaper,margin=1.35in,top=1in,bottom=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{array,mathptmx,amsmath,amssymb,booktabs,graphicx,microtype,caption,enumitem,xcolor}
+\usepackage[round]{natbib}
+\usepackage[hidelinks]{hyperref}
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\newcommand{\fit}[1]{\resizebox{\linewidth}{!}{\input{tables/#1}}}
+\input{numbers}
+\title{\bfseries When Does Gradient-Based Data Weighting\\Help on an Unseen Domain?}
+\author{\todo{group number, names and roll numbers}\\Advanced Topics in Machine Learning, LUMS}
+\date{December 2026}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent A popular way to use imperfect training data is to weight each item by how well its gradient agrees with the gradient of a small trusted set, the \emph{judge}. For
+domain generalization no trusted target data exist, so a held-out \emph{source} domain has to play the judge. We study when this helps on a domain that was never seen in training. We test
+Transfer-Guided Positives (TGP), which weights cross-domain pairs this way, and the same rule for single examples, on two image benchmarks and one dataset of text preferences.
+With the usual rule, weights from a source judge do not clearly beat \emph{random} weights in any setting we tested, and an early lead of TGP disappears on new seeds. Even a judge that knows the target's labels
+recovers little of their value on images: at most 28\% (95\% intervals up to 35\%) of what the same labels give as training data, even when the weighted loss is made much stronger.
+On text we find two reasons for the failure. With training data from five subreddits, the target's own labels would add less than one point, so there is little to gain. And TGP overfits its judge: it fits the judge's pairs better
+than random weights do, but new pairs from the same subreddits worse. When we train on one subreddit only, there is more to gain, and a corrected version of TGP beats random weights by one point. It does not clearly beat equally mild random
+weights, however, and simply training on the judge's data works better. Our advice is to measure first what the target's labels could add, and to compare with random weights and with training on the judge.
+\end{abstract}
+
+\section{Introduction}
+Not all training data are equally useful. A simple and widely used idea is to let a small trusted set decide: compute the gradient of its loss, and give more weight to training items whose own
+gradients point the same way \citep{ren2018,pruthi2020}. With a trusted sample from the target distribution, the logic is clear. In domain generalization there is no such sample: the
+model must work on a domain it has never seen \citep{gulrajani2021}. The natural substitute is to hold out one of the source domains and ask which items help \emph{it}, hoping that what
+transfers to one new domain transfers to another \citep{li2018mldg}.
+
+We started from this hope. Our method, Transfer-Guided Positives (TGP), weights cross-domain pairs in a contrastive loss by their estimated usefulness to a third source domain. It did
+not work reliably, and we could not tell why. So we turned the project around and ask:
+
+\begin{center}\emph{When does gradient-based data weighting help on an unseen domain, and why does it fail?}\end{center}
+
+\textbf{What we find.}
+\begin{enumerate}[leftmargin=*,itemsep=2pt,topsep=2pt]
+\item \textbf{With the usual rule, a source judge does not clearly beat random weights} on PACS, Office-Home or Reddit preferences, for pairs or for examples (Section~\ref{sec:source}).
+\item \textbf{Even a judge that knows the target labels gains far less than training on them}, on images (Section~\ref{sec:upper}).
+\item \textbf{On text, there was little to gain, and TGP overfits its judge.} With narrow training data there is more to gain. A corrected TGP then beats random weights, but we cannot credit the judge, and training on the judge's data is
+better (Section~\ref{sec:gap}).
+\item \textbf{Three other explanations fail}: gradient size, pairs against examples, and alignment with the judge (Section~\ref{sec:why}).
+\item \textbf{Tuning can create a gain that is not there.} With one learning rate for all methods, filtering seemed to gain 5 points under label noise. With tuning per method, the gain is gone
+(Section~\ref{sec:tuning}).
+\end{enumerate}
+
+We fixed comparisons and decision rules before the later runs. Table~\ref{tab:predictions} lists every prediction and whether it held; many did not.
+
+\section{Related work}
+\textbf{Weighting by gradients.} Learning to Reweight \citep{ren2018} weights examples by the agreement of their gradients with a clean validation set. TracIn \citep{pruthi2020} scores
+training data in the same way. Both have trusted data from the distribution of interest; we ask what is left when the judge comes from another domain.
+
+\textbf{Domain generalization.} DomainBed \citep{gulrajani2021} shows that carefully tuned plain training (ERM) matches most methods. Fish \citep{shi2022} rewards agreement between
+the gradients of whole domains, and MLDG \citep{li2018mldg} simulates domain shift with held-out source domains. TGP uses the same signal to weight single items.
+
+\textbf{Contrastive learning across domains.} Supervised contrastive learning \citep{khosla2020} pulls images of one class together. PCL \citep{yao2022} replaces pairs by class proxies, partly because some hard
+pairs hurt. DCCL \citep{wei2025} reports that contrastive learning applied directly can lower accuracy on new domains.
+
+\section{Method}\label{sec:method}
+\textbf{Weights from a judge.} Let $\ell_i(\theta)$ be the loss of training item $i$ and $L_J(\theta)$ the classification loss on the judge. A small gradient step on item $i$ changes the judge's
+loss by about $-\eta\,u_i$, where
+\begin{equation}
+u_i = \langle \nabla_\theta \ell_i,\ \nabla_\theta L_J\rangle .
+\end{equation}
+An item with $u_i>0$ is expected to help the judge. Weights are the positive part of $u_i$, scaled to mean 1 in the batch, limited, and scaled to mean 1 again.
+All $u_i$ of a batch are computed at once with a single Jacobian--vector product, which we checked against explicit gradients. The training loss is cross-entropy plus $\lambda$ times the weighted loss.
+
+\textbf{Items.} \emph{Pairs}: the 64 hardest same-class pairs from two source domains, with a contrastive loss. \emph{Examples}: the 64 images of the same two domains, with
+cross-entropy. On the preference data each item is one training example, a pair of a preferred and a rejected response.
+
+\textbf{Judges.}
+\begin{itemize}[leftmargin=*,itemsep=1pt,topsep=2pt]
+\item \emph{TGP}: a reserved part of a source domain that supplies no items in that step; the domains rotate.
+\item \emph{Perfect}: labelled data from half of the target domain. \textbf{Only for analysis.} It shows the most that a judge could give. All tests use the other half.
+\item \emph{Random}: no judge. The scores are noise and pass through the same weight rule. This is the baseline that matters: it has the same uneven weights but no information.
+\end{itemize}
+We also use the perfect judge's data directly, by adding their cross-entropy to plain training. This shows what the labels are worth without any weighting.
+
+\section{Experimental setup}
+\textbf{Images.} PACS \citep{li2017pacs} (7 classes, 4 domains, 9,991 images) and Office-Home \citep{venkateswara2017} (65 classes, 4 domains, 15,588 images). Each domain is the unseen target once. The main experiments use
+frozen ResNet-18 features \citep{he2016} with a small trained adapter and 3,000 steps. On Office-Home a batch holds 8 classes, so that it contains enough same-class pairs. A second set of
+runs on PACS fine-tunes the whole network for 5,000 steps.
+
+\textbf{Text.} The Stanford Human Preferences data (SHP) \citep{ethayarajh2022}: which of two Reddit answers got the better score. We use 6 subreddits, each the unseen target once, and a linear reward
+model on frozen features of Qwen2.5-0.5B-Instruct \citep{qwen2024}. We flip 0--40\% of the training labels to study noise. In Section~\ref{sec:gap} we keep only pairs whose better answer has at least twice the score of the other.
+
+\textbf{Model selection.} Checkpoints and learning rates are chosen on source validation data only. No choice uses target accuracy.
+
+\textbf{Statistics.} We report differences in target accuracy, in points, with 95\% $t$-intervals: over 5 seeds for frozen images (each seed averaged over the 4 targets), and over
+the 6 targets for text (each target averaged over 5 seeds). Runs that are compared share their batches. An interval that contains 0 means ``no clear difference'', not ``equal''. We do not correct
+for the number of comparisons, so single intervals that barely exclude 0 are weak evidence.
+
+\section{Results}
+\subsection{With the usual rule, a source judge does not clearly beat random weights}\label{sec:source}
+\begin{figure}[t]\centering\includegraphics[width=\linewidth]{figures/fig_main.pdf}
+\caption{Weights from a judge against random weights (points of target accuracy, 95\% intervals; $\lambda=1$ unless stated). \textbf{(a)} With a source judge, no interval lies above 0. In the SHP rows with flipped labels, the judge's labels are as noisy as the training
+labels. \textbf{(b)} The judge has the target's own labels (analysis only). On PACS the gain grows up to $\lambda=10$, and training on the same labels gains 15 to 23 points on images.}\label{fig:main}\end{figure}
+
+Figure~\ref{fig:main}a shows TGP against random weights in ten settings. None is clearly positive and five are clearly negative. The fall at 40\% flipped labels is expected in part, because the
+judge's labels are then just as noisy.
+
+\textbf{Is TGP worse than random weights on PACS?} An early experiment with 3 seeds said so. Seeds 0--4, which include those three, give \tgpDial. Seeds 10--14 alone give \tgpTheory, which does not settle it.
+Pooling the seven seeds that were not in the early experiment gives \tgpFresh. We did not plan this pooling, so we call the result suggestive.
+
+\textbf{An early lead that was not real.} With full fine-tuning, 3 seeds put TGP first among eight methods. We fixed two comparisons and ran five new seeds. TGP $-$ ERM is \confirmErm\ and TGP $-$ shuffled
+TGP is \confirmShuf. By our rule, which required both intervals to be above 0, the lead is not confirmed.
+
+\textbf{More judge domains do not rescue it.} One held-out domain may simply be too few. On SHP we took the judge's 2,008 pairs from 1, 2, 4 or 8 subreddits that are neither trained on nor tested
+(last row of Figure~\ref{fig:main}a, Table~\ref{tab:more}). With 8 instead of 1, the scores agree better with the true usefulness, by \moreAgree\ in rank correlation. But TGP stays below random weights by \moreRandom\ points, and below plain training that simply
+adds the same pairs by \morePlus. The agreement also fades during training, from \agreeFirst\ at step 50 to \agreeLast\ at step 1450.
+
+\subsection{Even a perfect judge recovers only part of its labels' value}\label{sec:upper}
+Perhaps the source domain is just a poor judge. We therefore let the judge see labelled data from the target itself (Figure~\ref{fig:main}b and Table~\ref{tab:upper}).
+
+\begin{table}[t]\centering\caption{What target labels are worth, as a judge and as training data. Gain over random weights. ``Share'' is the first gain divided by the second, averaged over seeds. For SHP the same labels are the only
+training data in the third column.}\label{tab:upper}\fit{upper}\end{table}
+
+On PACS the perfect judge gains about 3 points. On Office-Home it gains nothing clear with pairs and about 2 points with examples. A judge with 128 target images instead of the whole half gives similar results
+(Table~\ref{tab:pairs}). \textbf{On images, the same labels are worth 15 to 22 points when they are simply used for training}, so the judge recovers between 2\% and 13\% of their value. On text the two uses are about equally
+good, and at no noise level is the perfect judge clearly better than training on the target data alone.
+
+\textbf{Stronger weights recover more, up to a point.} The numbers above use $\lambda=1$. For examples we repeated the test with $\lambda=3$ and 10 (Figure~\ref{fig:main}b, Table~\ref{tab:strength}). On PACS the gain of the perfect judge
+more than doubles, to \strongPacsTen\ at $\lambda=10$. On Office-Home it stays near 2 points. Because the share was still rising on PACS, we added $\lambda=30$ and 100 there. The gain stays at about 6 points, \strongPacsThirty\ and \strongPacsHundred, and the
+share at \shareThirty\ and \shareHundred. So we see no clear rise after $\lambda=10$, although the intervals would allow one. In total, with frozen features, the judge recovered at most 28\% of the gain from training on its labels. We had fixed one third as the line above which our
+claim would change. All average shares are below it, but the intervals at $\lambda=30$ and 100 include it. These numbers are for the perfect judge only; we did not test a source judge on examples at $\lambda>1$.
+
+With full fine-tuning on PACS, the perfect judge does not beat random weights: \ftOracle. With 3 seeds, the interval is too wide to exclude a gain like the one with frozen features.
+
+This matters for how one reads ``oracle'' experiments. Because the perfect judge holds target labels, its gain may be a weak form of training on them. Section~\ref{sec:judge} tests this idea for source judges.
+
+\textbf{How good must a judge be?} On PACS we blurred the perfect judge's scores with noise (Figure~\ref{fig:dial}). A signal as weak as TGP's (rank agreement with the true usefulness of about 0.15) gives no clear gain even when it is unbiased.
+
+\textbf{What does the perfect judge use?} It might only reveal which classes are common in the target. For pairs, the gain is not explained by the target's class mix, and about half of it remains when only choices within a class
+are allowed (Table~\ref{tab:mix}). It disappears when partners are replaced by random wrong-class images: \contentCorrect\ with correct pairs and \contentWrong\ with wrong ones, on ten new seeds (Table~\ref{tab:content}). The original pairs are
+hard ones, so this replacement also changes difficulty. For examples, the evidence on the class mix is unclear.
+
+\begin{figure}[t]\begin{minipage}[t]{0.48\linewidth}\centering\includegraphics[width=\linewidth]{figures/fig_dial.pdf}
+\caption{Accuracy on PACS as the perfect judge is blurred. Bars: 95\% intervals of the mean over 5 seeds. Seeds share their batches, so paired differences (Table~\ref{tab:dial}) are more precise.}\label{fig:dial}\end{minipage}\hfill
+\begin{minipage}[t]{0.48\linewidth}\centering\includegraphics[width=\linewidth]{figures/fig_alignment.pdf}
+\caption{Alignment early in training does not predict the gain of a perfect judge. Each point is one setting. The six SHP points are the six noise levels.}\label{fig:align}\end{minipage}\end{figure}
+
+\subsection{Was there anything to gain on text?}\label{sec:gap}
+A weighting method can only win if the training data leave something to gain. After the negative results on Reddit we therefore asked how much the target's own labels add when they simply join the training data. We call this the \emph{gap}. This section was planned after those
+results, with its own rules fixed before its runs.
+
+\textbf{With broad training data the gap is small.} Training on five subreddits, as in all tests above, the target's labels add \gapBroad\ points. Training on only one, they add \gapNarrow. Unclear votes are not the reason: without the filter on the
+score ratio the gaps are \gapAllBroad\ and \gapAllNarrow.
+
+\textbf{TGP overfits its judge.} Why does TGP even fall below random weights with broad training data? We trained the models with 8 unseen judges again (they reproduce the earlier accuracies exactly) and compared them with random weights. We predicted three differences, and all
+three appear. TGP has a lower accuracy on held-out pairs of its \emph{training} subreddits (\whyVal\ points), a lower loss on the judge pairs (\whyJudge), and it ends further from the plainly trained model (\whyDistTgp\ against \whyDistRand\ times the
+length of that model's weights). On pairs of the same judge subreddits that TGP did not use, its loss is \emph{higher} (\whyOther). So it fits the judge's 2,008 pairs rather than the judge's subreddits. This fits the loss of accuracy but does not prove
+that it is the cause.
+
+\textbf{A second try with narrow training data.} We trained on one subreddit, a different one for each seed, with a judge from 8 subreddits that are never trained on. We also tested a corrected TGP. Its score takes the curvature of the loss into account,
+$g_i^\top(H+\epsilon I)^{-1}c$ with the Hessian $H$ of the training loss, and its weights never fall below one half. Because milder weights could help by themselves, we added random weights with the same mild rule.
+
+\begin{table}[t]\centering\caption{SHP with clear votes only (480 tuned runs). Gain over random weights, 95\% intervals over the 6 targets. $\dagger$ uses target labels, analysis only.}\label{tab:steptwo}\resizebox{0.9\linewidth}{!}{\input{tables/steptwo}}\end{table}
+
+Table~\ref{tab:steptwo} shows the result. In the narrow setting the corrected TGP beats random weights (\twoNarrowFixedRandom) and plain training (\twoNarrowFixedAll). This is our only clear gain of a usable weighting method. Three facts limit it. It does not clearly beat random weights
+with the same mild rule (\twoNarrowFixedSoft), so by the rule that we had fixed we do not credit the judge. The interval is wide, so the data do not separate the two explanations. Training on the judge's pairs is better in all six targets
+(TGP $-$ this: \twoNarrowFixedPlus). And with broad training data the gain is gone (\twoBroadFixedRandom), although the correction removes most of the harm. TGP without the correction gains nothing clear in the narrow setting either (\twoNarrowUnseenRandom).
+
+\subsection{Three explanations that do not hold}\label{sec:why}
+\textbf{1. Large gradients.} The score $u_i$ grows with the size of the item's gradient, so TGP may favour items that are large rather than useful. It does: late in training, the weighted average gradient size is 1.22
+times the plain average. But removing gradient size from the score changes accuracy by \unitTgp. The preference is real, and it is not the cause.
+
+\textbf{2. Pairs instead of examples.} A weighted step can only combine the gradients in the batch. Gradients of contrastive pairs might simply not reach the direction the judge wants. We predicted that a perfect judge would gain much more
+when it weights examples. Table~\ref{tab:pairs} shows a small difference on Office-Home and none on PACS. The prediction failed.
+
+\begin{table}[t]\centering\caption{Gain over random weights when the same judge weights pairs or examples. Bold: the comparison fixed in advance.}\label{tab:pairs}\fit{pairs_examples}\end{table}
+
+\textbf{3. Poor alignment.} We measured the cosine between the weighted gradient and the judge's gradient. We predicted that settings with a higher cosine early in training gain more. Over all 14 settings with a perfect judge the
+rank correlation is \rhoAll\ (Figure~\ref{fig:align}), and \rhoImages\ over the eight image settings. On PACS, perfect weights on pairs are hardly more aligned than random weights (0.10 against 0.08 at step 100) and still gain about 3 points. On Office-Home
+even random weights on examples reach 0.79, probably because the 128-image judge shares the 8 classes of the batch. The cosine then says little about the weights.
+
+\subsection{Does the method learn its judge's labels?}\label{sec:judge}
+Weighting items by how much they help the judge might amount to training on the judge in disguise. To test this, we put wrong labels \emph{only} on the judge's data (Table~\ref{tab:judge}).
+
+\begin{table}[t]\centering\caption{Change in target accuracy when 20\% or 40\% of the judge's labels are wrong. Training labels are clean. PACS: see Appendix~\ref{sec:judgepacs}.}\label{tab:judge}\resizebox{0.85\linewidth}{!}{\input{tables/judge_labels}}\end{table}
+
+We predicted that TGP follows its judge: the more wrong labels, the larger the loss, close to the loss of a model that trains on the judge openly. \textbf{On SHP this happens.} TGP loses about as much as a model trained only on
+the judge. This fits the overfitting in Section~\ref{sec:gap}, but does not prove it: any method that listens to a judge should suffer when the judge is wrong. \textbf{On PACS the prediction failed.} There TGP changes by only \judgeTgpFall\ with 40\% wrong labels
+(Appendix~\ref{sec:judgepacs}). So the two datasets seem to fail in different ways: on text the judge's labels reach the model and TGP overfits them, on PACS little of what they say seems to arrive.
+
+%JUDGE-TEXT-END
+
+\subsection{A gain that came from tuning}\label{sec:tuning}
+On SHP we also tested \emph{filtering}: drop the 30\% of each batch with the highest loss. With one learning rate for all methods, chosen for plain training on clean labels, filtering gained \filterOld\ at 40\% flipped labels. That looked like our
+strongest result. The chosen rate was the lowest one in the grid, so we repeated everything with a wider grid and tuned each method at each noise level on source data only. The gain became \filterTuned. Plain
+training had been using a rate that was too high for noisy labels, and filtering had partly repaired that. The same tuning step is needed for \emph{every} method and \emph{every} noise level, not once for the baseline.
+
+\section{Discussion}
+\textbf{Why should a judge help at all?} A weighted step can only combine the gradients of the training items so that they imitate the judge's gradient. At best this does what a step on the judge's own data would do. This suggests that weighting should be
+useful only when the judge knows something that the training data do not, and when training on the judge directly is not possible or not enough. Our results fit this: with broad data there is little to learn from the judge, and whenever the judge's data were useful, training on them was at least as good.
+
+\textbf{What we can claim.} With the usual rule, weights from a source judge do not clearly beat random weights in our settings. With frozen features on images, a judge that knows the target's labels recovered at most 28\% (95\% intervals up to 35\%) of what those labels give as training data.
+
+\textbf{What we cannot claim.} We have not shown that gradient-based weighting never works. Most experiments use frozen features with small models, one network and $\lambda=1$. The gain of the corrected TGP comes from one dataset, a linear model and a follow-up that we planned
+after seeing negative results. We do not know why the images fail.
+
+\textbf{Advice for similar work.}
+\begin{enumerate}[leftmargin=*,itemsep=1pt,topsep=2pt]
+\item Compare with random weights that pass through the same weight rule, not only with uniform weights, and with plain training on the judge's data.
+\item Measure early what the target's labels would add to plain training, and what a perfect judge would gain. If these numbers are small, a better judge cannot help much.
+\item Tune every method at every noise level. Extend the grid when the best value is at its edge.
+\item Confirm a lead on new seeds, with the comparison fixed in advance.
+\end{enumerate}
+
+\section{Limitations}
+\begin{itemize}[leftmargin=*,itemsep=1pt,topsep=2pt]
+\item Two image datasets with one ResNet-18, and one text dataset with a linear model. The fine-tuned test of the perfect judge has only 3 seeds.
+\item On Office-Home, class-balanced batches lowered plain training by 0.62 points $[0.11, 1.12]$ on the target. This triggered a safety check that we had set in advance. We continued, and compare with ordinary ERM as well (Table~\ref{tab:oh}).
+\item The whole-half judge on Office-Home was added after we had seen the first Office-Home results, though before its own runs.
+\item We also planned a second text dataset, HH-RLHF, and stopped at a check fixed in advance (Appendix~\ref{sec:hh}).
+\item The runs of the narrow setting had started, but none of their results had been opened, when we fixed the wording of our claims for each outcome.
+\item The perfect judge uses target labels, so its gain mixes better weighting with leaked labels.
+\item Our first implementation of TGP had six errors, for example a judge that was also trained on. All results here come from the corrected code.
+\end{itemize}
+
+\section{Conclusion}
+We set out to improve a weighting method and ended up measuring how much such a method could gain. The answer was: less than we hoped. With the usual rule, a source judge did not clearly beat random weights. On text, part of the reason is that there was little to gain, and that the
+method overfits its judge. Where there was more to gain, a corrected version beat random weights, but training on the judge's data was better. Before building a better judge, it is worth asking how much a perfect one would help, and whether its data could not simply be used for training.
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\appendix
+\section{Full tables}
+All tables are generated from the raw result files. Accuracy in \%, tested on half of the target domain unless stated.
+
+\begin{table}[h]\centering\caption{PACS, frozen features, pairs, $\lambda=1$, seeds 0--4 (220 runs).}\label{tab:dial}\fit{dial}\end{table}
+\begin{table}[h]\centering\caption{PACS, frozen features, pairs, $\lambda=1$, seeds 10--14 (140 runs): the test of gradient size.}\label{tab:theory}\fit{theory}\end{table}
+\begin{table}[h]\centering\caption{PACS, frozen features, $\lambda=1$, seeds 20--29 (160 runs): correct pairs against pairs with a wrong-class partner.}\label{tab:content}\fit{content}\end{table}
+\begin{table}[h]\centering\caption{Office-Home, frozen features, pairs, $\lambda=1$, 5 seeds.}\label{tab:oh}\fit{ohmain}\end{table}
+\begin{table}[h]\centering\caption{PACS with full fine-tuning, new seeds 3--7 (60 runs), whole target domain. ERM and the TGP variants use the $\lambda$ chosen on source validation.}\label{tab:confirm}\resizebox{0.7\linewidth}{!}{\input{tables/confirm}}\end{table}
+\begin{table}[h]\centering\caption{SHP with learning rates tuned per method, 6 targets and 5 seeds. The judge of TGP has the same share of flipped labels as the training data.}\label{tab:shp}\resizebox{0.75\linewidth}{!}{\input{tables/shp}}\end{table}
+\begin{table}[h]\centering\caption{Filtering minus plain training on SHP. Right: natural noise, for pairs whose two answers have a score ratio in the given range (a low ratio means a less certain label).}\label{tab:filter}\fit{filtering}\end{table}
+
+\begin{table}[h]\centering\caption{SHP, clean labels: a judge from more unseen subreddits, always 2,008 pairs. Agreement: rank correlation of the scores with the usefulness for the target, mean of 5 points in training. Intervals over the 6
+targets.}\label{tab:more}\resizebox{0.85\linewidth}{!}{\input{tables/morejudges}}\end{table}
+\begin{table}[h]\centering\caption{Which part of the perfect judge's weights helps? PACS, $\lambda=1$, 5 seeds. All rows use target labels and are for analysis only. We had expected the class part to help. By our rule the class explanation is not supported for pairs and unclear for
+examples.}\label{tab:mix}\resizebox{0.85\linewidth}{!}{\input{tables/classmix}}\end{table}
+\begin{table}[h]\centering\caption{Perfect judge on examples with a stronger weighted loss. Gain over random weights at the same $\lambda$. ``Share'' is the first gain divided by the second, averaged over seeds. The Office-Home rows with $\lambda=1$ ran on a different type of GPU; every
+difference compares runs on one type. $^*$ added because the share was still rising at $\lambda=10$; here the models trained on the labels use the same $\lambda$, in the rows above $\lambda=1$. With $\lambda=1$ there too, the share at $\lambda=100$ is \shareOneHundred.}\label{tab:strength}\resizebox{0.85\linewidth}{!}{\input{tables/strength}}\end{table}
+
+\section{Every prediction we fixed in advance}
+Table~\ref{tab:predictions} lists all predictions that we wrote down before the runs in question. ``Unclear'' means that the result does not settle it. For the proposal and the early lead, the later and corrected runs count.
+\begin{table}[h]\centering\caption{Predictions and outcomes. Differences in points of target accuracy unless stated.}\label{tab:predictions}\footnotesize\input{tables/predictions}\end{table}
+
+\section{Wrong judge labels on PACS}\label{sec:judgepacs}
+With 40\% wrong judge labels, training on the judge images changes accuracy by \judgeCeFall, and TGP changes by only \judgeTgpFall. The two changes differ by \judgeGap. TGP also does not fit
+its judge: with correct labels, its final loss on the judge images (\judgeLossTgp) is no lower than with random weights (\judgeLossRand), while direct training reaches \judgeLossCe. The interval for TGP still allows a fall of
+about 2.5 points, so we cannot say that the labels have no effect at all. The two datasets also differ in the model, the loss and the way items are formed, so we do not know which of these causes the difference.
+\begin{table}[h]\centering\caption{PACS: change in target accuracy when 20\% or 40\% of the judge's labels are wrong (140 runs).}\resizebox{0.85\linewidth}{!}{\input{tables/judge_labels_pacs}}\end{table}
+
+\section{HH-RLHF}\label{sec:hh}
+Plain training reached only 52.1\% on the unseen domains of HH-RLHF \citep{bai2022}, below the 55\% that we had required in advance, so we stopped. We later measured only the gap of Section~\ref{sec:gap}. It is large: \hhHarmless\ from helpful to harmless (interval over 5 seeds) and
+\hhHelpful\ from harmless to helpful (over 3 targets). But the source models are right in only \hhAccHarmless\% and \hhAccHelpful\% of the target pairs, less than a coin flip. The two kinds of preference partly contradict each other. This is a conflict, not missing knowledge, so we did not test weighting there.
+
+\section{Averaging models}\label{sec:avg}
+We trained 96 fine-tuned models on PACS (8 methods, 3 seeds, 4 targets). Instead of choosing a method, one can average them, which is known to help on new domains \citep{rame2022}. All averages in Table~\ref{tab:avg} are
+uniform and none was chosen with target accuracy. Averaging the weights of the 8 models of one seed into a single network gives about 2 points more than one model. We have no ERM control for this number, so we do not count it as a result.
+
+Is it the variety of methods, or only the number of models? We trained 20 more ERM models to compare 8 against 8, with the comparison fixed in advance. Averaging the predictions of 8 methods instead of 8 ERM models changes accuracy by \avgEight\
+(interval over the 4 targets): no clear difference. So most of the gain comes from averaging itself. Two limits: 5 of the 8 ERM seeds ran on a different type of GPU, and we have no such control for averaging \emph{weights}.
+\begin{table}[h]\centering\caption{Averages of the fine-tuned PACS models, whole target domain, final checkpoints.}\label{tab:avg}\resizebox{0.85\linewidth}{!}{\input{tables/averaging}}\end{table}
+
+\end{document}

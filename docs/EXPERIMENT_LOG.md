@@ -9,7 +9,13 @@ and regenerable.
 
 ---
 
-## Current status (2026-12-25, afternoon)
+## Current status (2026-12-26, morning)
+
+**Short version:** the project is now an empirical study. With the usual rule, a judge from the source domains never clearly beats random weights. On Reddit there was little to gain, and TGP overfits its judge; with narrow training data a corrected TGP gains 1 point, but training on the judge's data gives more. A judge with the target's own
+labels gains at most about 3 points on images at lambda 1 (6.4 on PACS at lambda 10), while training on the same labels gains 15 to 22. Filtering noisy text labels looked good only because of an
+untuned learning rate. Details: the last entry of this log. **HH-RLHF:** stopped at its fixed check. **Finished:** jobs A, B and C of 26 December (laptop), a control for model averaging, the gap check with step 2, and lambda 30 and 100. Nothing is running.
+
+## Status on the afternoon of 2026-12-25 (partly superseded)
 
 **Short version:** a code review found six problems in the original pipeline, and the corrected experiments are
 done. TGP is not clearly better than simpler methods in any setting. A *perfect* pair signal does help (about +3
@@ -537,3 +543,135 @@ the main case. Overview, open questions and instructions: [EMPIRICAL_STUDY.md](.
 - `confirm` (fine-tuned, new seeds 3-7, 60 runs; team, on Kaggle): ERM, TGP, TGP-shuffled. Judged on the new seeds only.
 
 The frozen stages need the original `data/pacs_resnet18_feats.pt`: `prepare_pacs.py` draws unseeded random crops, so a rebuilt file differs.
+
+## 2026-12-25 (night): results of the empirical study
+
+All differences are in points of target accuracy with 95% t-intervals, over 5 seeds for images (unless stated) and over 6 targets for text.
+
+| Test | Main result | Prediction |
+|---|---|---|
+| `dial`, PACS, lambda 1, 220 runs | perfect judge - random +2.85 [+2.00, +3.71]; training on the same labels +22.24 [+21.40, +23.09]; TGP - random -1.04 [-1.65, -0.42] | - |
+| `confirm`, fine-tuned, new seeds, 60 runs | TGP - ERM +0.02 [-1.68, +1.72]; TGP - shuffled -0.35 [-1.11, +0.41]: **the early lead is not confirmed** | failed |
+| `ft_oracle`, fine-tuned, 3 seeds | perfect judge - random -0.76 [-4.62, +3.09]: too wide to decide | unclear |
+| Gradient size, PACS, 140 runs (Bilal) | TGP without gradient size - TGP -0.20 [-1.23, +0.83]; TGP - random -0.61 [-1.46, +0.25] | failed |
+| Office-Home, whole-half judge | perfect judge - random +0.34 [-0.31, +0.98] with pairs | - |
+| Pairs or examples, PACS, 160 runs | gain of the perfect judge: examples - pairs +0.11 [-1.60, +1.82] | failed |
+| Pairs or examples, Office-Home, 160 runs | +0.78 [+0.58, +0.98] | direction held, small |
+| Cosine at step 100 against the gain, 14 settings | rank correlation -0.26 (images only: -0.02) | failed |
+| Wrong judge labels, Reddit (SHP) | 40% wrong: TGP -2.92 [-3.53, -2.32], judge-only training -3.32 [-4.79, -1.84] | held |
+| Wrong judge labels, PACS, 140 runs | 40% wrong: TGP -0.53 [-2.48, +1.41], direct training -7.08 [-8.92, -5.24] | **failed** |
+| Filtering on SHP, learning rate tuned per method | 40% flips: filter - all -0.96 [-2.39, +0.47]; it was +5.17 with one untuned rate | the earlier gain was not real |
+
+**TGP against random weights on PACS.** Seeds 0-2 were in the first experiment (-1.31). Pooling the seven later seeds (3, 4, 10-14) gives -0.62 [-1.16, -0.07].
+This pooling was not planned, so it is suggestive only.
+
+**Same seeds, different GPU.** Bilal's Kaggle runs and the judge-label runs on the laptop share seeds 10-14, `tgp` and `random`. Single runs differ by up to 4.8 points,
+the averages by 0.1 (`tgp`) and 0.5 (`random`). So we compare runs only within one type of GPU, and these two sets do not count as independent evidence.
+
+**Prepared for 26 December (branch `dec26`, plan in `DEC26.md`, no run started):** A, is the perfect judge's gain about the class mix? B, do stronger weights help?
+C, does a judge from more unseen domains help?
+
+**Averaging the 96 fine-tuned models** ([average_models.txt](results/fixes/average_models.txt), evaluation only; run just after midnight). One model: 82.26 on average. The weights of the
+8 methods of one seed averaged into one network: 84.32. Averaged predictions of 3 ERM models 83.31, of ERM + SupCon + TGP 83.58, of all 24 models 84.15. So averaging helps
+by about 2 points, and mixing methods adds only 0.3 at equal size. There is no control of 8 ERM models and no interval. The first attempt stopped because a second
+pinned copy of the images did not fit in memory; the rerun switched pinning off, which changes no numbers.
+
+**HH-RLHF (26 December, 00:13): stopped by the rule fixed in advance.** Plain training reaches 52.1% on average over the 4 unseen domains (39.9, 56.5, 54.0, 57.9);
+the plan requires 55%. No filtering or weighting result exists. The tuned version, which lacks this rule, was started by the queue and stopped before it wrote anything.
+Details: `headroom/RESULTS.md`.
+
+**Jobs A, B and C also run on the laptop (26 December, from 01:17).** Same code (commit 3224fe1) and settings as the Kaggle package. Decided before the first run: a job that is complete
+on the laptop is the main result, and Kaggle runs of the same job are a second, separate table ([LAPTOP_NOTE.md](results/26dec/LAPTOP_NOTE.md)). A control for averaging follows
+(20 fine-tuned ERM runs, `scripts/erm8.py`, rules written in the script before any run).
+
+**Job C, more judge subreddits (30 of 30 parts, 330 tuned runs, [summary_C.txt](results/26dec/summary_C.txt)).** 95% intervals over the 6 targets.
+
+| Comparison | Result | |
+|---|---|---|
+| 1. Agreement with the true usefulness, 8 judge subreddits - 1 | +0.136 [+0.068, +0.203] | more judges agree better |
+| 2. Accuracy, TGP with 8 judges - random weights | -1.45 [-2.36, -0.54] | TGP is **worse** than random |
+| 3. Accuracy, TGP with 8 judges - plain training on the same extra pairs | -1.74 [-2.76, -0.71] | TGP is worse |
+| TGP with 8 judges - 1 judge (secondary) | +0.46 [+0.20, +0.72] | small gain |
+| Plain training with the extra pairs - without (secondary) | +0.11 [-0.06, +0.27] | no clear gain |
+
+More judge subreddits make the judge better, but TGP stays below random weights on average with 1, 2, 4 and 8. The agreement also fades: with 8 judges it is 0.64 at step 50 and -0.02 at step 1450.
+Checks: every planned part once, planned settings, one GPU, no rate at the edge of the grid, main numbers recomputed from the raw files. Repeating a TGP run with a high learning rate inside a
+different group of runs changes the weights by up to 37% (rounding); six full parts run again gave identical accuracies.
+
+**Job B, stronger weights (200 of 200 runs, [summary_B.txt](results/26dec/summary_B.txt)).** Perfect judge on examples, whole target half, against random weights at the same lambda.
+
+| Dataset | lambda | Perfect - random | Share of direct training |
+|---|---|---|---|
+| PACS | 3 | +5.11 [+3.72, +6.49] | 23% [17, 28] |
+| PACS | 10 | +6.41 [+5.46, +7.36] | 28% [24, 32] |
+| Office-Home | 3 | +1.87 [+1.33, +2.41] | 12% [9, 16] |
+| Office-Home | 10 | +2.03 [+0.70, +3.36] | 13% [5, 21] |
+
+By the rule fixed in advance (one third), the main claim holds. But "at most 3 points" is only true at lambda 1, so the paper and slides now say this. On PACS the share still rises at the largest lambda we tried.
+
+**Job A, class mix (240 of 240 runs, [summary_A.txt](results/26dec/summary_A.txt)).** PACS, lambda 1.
+
+| Difference | Pairs | Examples |
+|---|---|---|
+| 1. class part only - random | -0.40 [-1.34, +0.54] | +0.90 [-0.15, +1.96] |
+| 2. perfect - part within classes | +1.42 [+0.61, +2.23] | +2.43 [+0.96, +3.90] |
+| 3. class mix without a judge - random | -0.72 [-1.38, -0.05] | -0.26 [-0.97, +0.45] |
+| part within classes - random | +1.43 [+0.57, +2.30] | +0.54 [-0.31, +1.38] |
+| Verdict by the rule | **not supported**: useful pairs within a class | **unclear** |
+
+Our written expectation, that the class part helps, failed for pairs and is unclear for examples. Class-balanced accuracy gives the same two verdicts.
+
+**Control for averaging (20 new ERM runs, [average_erm8.txt](results/26dec/average_erm8.txt)).** Averaged predictions of 8 methods 83.89, of 8 ERM models 83.74: +0.15 [-0.46, +0.76] over the
+4 targets, no clear difference. So most of the gain comes from averaging, not from mixing methods. ERM seeds 3-7 ran on the laptop, seeds 0-2 on Kaggle. Averaging of *weights* (84.32) still has no control.
+
+**Checks for A and B:** every planned run once, all settings equal to the plan, one GPU type, main numbers recomputed from the raw files. The PACS runs that existed before are reproduced exactly, so they are not new
+evidence. All runs: [runs_A_B_erm8.csv](results/26dec/runs_A_B_erm8.csv).
+
+**Pair content, Hyder (160 of 160 runs, branch `pair-content`, plan `PAIR_CONTENT.md` committed before the runs).** PACS, frozen, lambda 1, new seeds 20-29, Kaggle T4. Every partner is replaced by a random image
+of a wrong class; the judge keeps its correct labels.
+
+| Comparison | Result |
+|---|---|
+| Perfect judge - random, correct pairs | +2.86 [+2.04, +3.68] |
+| Perfect judge - random, wrong-class pairs | -0.14 [-0.83, +0.54] |
+| Difference of the two gains (main) | +3.00 [+1.93, +4.06], above 0 in all 10 seeds |
+| Random weights, correct - wrong pairs (**not planned**) | +0.17 [-0.52, +0.85] |
+
+The prediction held: the gain of the perfect judge needs correct pairs. It also confirms the +2.85 of seeds 0-4 on ten new seeds and another GPU. Limit: replaced partners are random, the original ones are hard pairs.
+Checked by us: Hyder's verifier and all 23 tests pass, the feature file is the same as ours (SHA-256), and the numbers were recomputed from the raw files.
+
+**Why was Reddit negative? Gap check (26 December, 560 tuned runs, branch `gap-check`, plan `GAP.md` committed before the runs, [summary](results/gap/summary_step1.txt)).** A follow-up planned after the negative
+Reddit results; it does not replace them. Gap = plain training on source + labelled target half, minus source only. Score ratio >= 2, at most 5 pairs per post, intervals over the 6 targets.
+
+| Training data | Gap, ratio >= 2 (main) | Gap, all ratios |
+|---|---|---|
+| broad: 5 subreddits | +0.68 [-0.19, +1.56] | +0.81 [+0.21, +1.41] |
+| narrow: 1 subreddit | +2.87 [+1.82, +3.92] | +2.84 [+1.81, +3.87] |
+
+So our Reddit tests, all with 5 subreddits, had little to gain, and near-tied votes do not explain it. In the narrow setting there is something to gain. Step 2 is below.
+HH-RLHF: gaps of about 12 points, but the source model is below 50% on the target (38.4% and 41.7%), so the preferences conflict.
+Checks: every planned run once, one GPU, numbers recomputed separately; the trainer matches the older one and a slow direct version.
+
+**Step 2, narrow training with unseen judges (26 December, 480 tuned runs, branch `gap-check`, [summary](results/gap/summary_step2.txt)).** The comparison `tgp_unseen` - plain training and the claim rules were committed after the runs had
+started, but before any result was opened.
+
+| Narrow (1 training subreddit), 6 targets | Difference | Prediction |
+|---|---|---|
+| TGP with 8 unseen judges - random | +1.01 [-0.53, +2.54] | failed |
+| **corrected TGP - random** | **+0.99 [+0.42, +1.56]** | held |
+| TGP with 8 unseen judges - training on the judge pairs | -0.74 [-1.76, +0.28] | held |
+| broad: corrected TGP - random | -0.39 [-1.18, +0.40] | held |
+| corrected TGP - plain training | +0.63 [+0.06, +1.19] | - |
+| corrected TGP - random weights with the same mild rule | +0.55 [-0.17, +1.27] | - |
+| corrected TGP - training on the judge pairs | -0.75 [-1.08, -0.42] | - |
+
+First clear gain of a usable weighting method. By the fixed rule we do not credit the judge, because the milder weights may explain it; the data do not separate the two. Training on the judge pairs is better in all 6 targets.
+
+**Why TGP falls below random on broad Reddit (replay of 90 finished Job C runs, all accuracies reproduced exactly, [output](results/gap/why.txt)).** All three predictions held: lower source-validation accuracy (-1.99 [-2.22, -1.77]), lower loss on
+the judge pairs (-0.026 [-0.042, -0.010]), further from the plainly trained model (1.04 against 0.34). On other pairs of the same judge subreddits its loss is higher (+0.014 [+0.010, +0.017]): **TGP overfits its judge**. Consistent with the
+hypothesis, not proof that it causes the loss.
+
+**Lambda 30 and 100 on PACS (120 runs, plan `LAMBDA_EXT.md` in `gap-check`, [summary](results/lambda_ext/summary.txt)).** Added because the share was still rising at lambda 10. Perfect - random +5.90 [+3.62, +8.18] and +6.47 [+4.45, +8.48]; share 26% [16, 35] and
+28% [20, 35]. No average share is above one third, but the intervals include it, so the paper now says "at most 28% (intervals up to 35%)". The rule's literal outcome is "still rising", by 0.2 percentage points, which is noise.
+
+**Code and theory recheck (26 December).** No bug found that explains the failures. Two untested mismatches on images: the judge's domain is also in the ordinary cross-entropy batch, and the score assumes plain gradient steps while training uses AdamW.

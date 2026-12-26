@@ -1,0 +1,22 @@
+PACS, frozen, lambda 1: target accuracy (half of the target) and final loss on the reserved judge images; 140/140 runs
+
+variant               art_pai  cartoon    photo   sketch     avg    std  seeds  judge loss  true labels
+random                  69.69    53.69    96.50    45.60   66.37   1.05      5       0.374        0.374
+tgp__flip0              68.96    51.71    96.29    44.53   65.37   0.52      5       0.391        0.391
+tgp__flip0.2            68.55    52.34    96.34    42.04   64.82   1.28      5       2.069        0.403
+tgp__flip0.4            69.22    51.23    96.00    42.90   64.84   1.16      5       3.703        0.412
+judge_ce__flip0         68.75    55.94    96.00    45.67   66.59   0.76      5       0.044        0.044
+judge_ce__flip0.2       65.06    52.59    92.98    41.82   63.11   1.76      5       0.146        0.939
+judge_ce__flip0.4       60.72    50.46    89.89    36.97   59.51   1.43      5       0.243        1.863
+
+Planned comparisons, paired by seed [95% t-interval]
+  tgp__flip0.4 - tgp__flip0                  -0.53 [-2.48, +1.41]
+  tgp__flip0.2 - tgp__flip0                  -0.56 [-2.69, +1.58]
+  judge_ce__flip0.4 - judge_ce__flip0        -7.08 [-8.92, -5.24]
+  judge_ce__flip0.2 - judge_ce__flip0        -3.48 [-5.83, -1.12]
+  tgp__flip0 - judge_ce__flip0               -1.22 [-2.45, +0.02]
+  tgp__flip0.2 - judge_ce__flip0.2           +1.70 [-0.82, +4.23]
+  tgp__flip0.4 - judge_ce__flip0.4           +5.33 [+3.28, +7.37]
+  tgp__flip0 - random                        -1.00 [-2.70, +0.71]
+  tgp__flip0.2 - random                      -1.55 [-2.29, -0.81]
+  tgp__flip0.4 - random                      -1.53 [-3.22, +0.15]

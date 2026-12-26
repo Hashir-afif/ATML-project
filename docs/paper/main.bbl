@@ -1,0 +1,93 @@
+\begin{thebibliography}{15}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[Bai et~al.(2022)Bai, Jones, Ndousse, Askell, Chen, DasSarma,
+  et~al.]{bai2022}
+Yuntao Bai, Andy Jones, Kamal Ndousse, Amanda Askell, Anna Chen, Nova DasSarma,
+  et~al.
+\newblock Training a helpful and harmless assistant with reinforcement learning
+  from human feedback.
+\newblock \emph{arXiv preprint arXiv:2204.05862}, 2022.
+
+\bibitem[Ethayarajh et~al.(2022)Ethayarajh, Choi, and
+  Swayamdipta]{ethayarajh2022}
+Kawin Ethayarajh, Yejin Choi, and Swabha Swayamdipta.
+\newblock Understanding dataset difficulty with {$\mathcal{V}$}-usable
+  information.
+\newblock In \emph{ICML}, 2022.
+
+\bibitem[Gulrajani and Lopez-Paz(2021)]{gulrajani2021}
+Ishaan Gulrajani and David Lopez-Paz.
+\newblock In search of lost domain generalization.
+\newblock In \emph{ICLR}, 2021.
+
+\bibitem[He et~al.(2016)He, Zhang, Ren, and Sun]{he2016}
+Kaiming He, Xiangyu Zhang, Shaoqing Ren, and Jian Sun.
+\newblock Deep residual learning for image recognition.
+\newblock In \emph{CVPR}, 2016.
+
+\bibitem[Khosla et~al.(2020)]{khosla2020}
+Prannay Khosla et~al.
+\newblock Supervised contrastive learning.
+\newblock In \emph{NeurIPS}, 2020.
+
+\bibitem[Li et~al.(2017)Li, Yang, Song, and Hospedales]{li2017pacs}
+Da~Li, Yongxin Yang, Yi-Zhe Song, and Timothy~M. Hospedales.
+\newblock Deeper, broader and artier domain generalization.
+\newblock In \emph{ICCV}, 2017.
+
+\bibitem[Li et~al.(2018)Li, Yang, Song, and Hospedales]{li2018mldg}
+Da~Li, Yongxin Yang, Yi-Zhe Song, and Timothy~M. Hospedales.
+\newblock Learning to generalize: Meta-learning for domain generalization.
+\newblock In \emph{AAAI}, 2018.
+
+\bibitem[Pruthi et~al.(2020)Pruthi, Liu, Kale, and Sundararajan]{pruthi2020}
+Garima Pruthi, Frederick Liu, Satyen Kale, and Mukund Sundararajan.
+\newblock Estimating training data influence by tracing gradient descent.
+\newblock In \emph{NeurIPS}, 2020.
+
+\bibitem[{Qwen Team}(2024)]{qwen2024}
+{Qwen Team}.
+\newblock {Qwen2.5} technical report.
+\newblock \emph{arXiv:2412.15115}, 2024.
+
+\bibitem[Ram{\'e} et~al.(2022)Ram{\'e}, Kirchmeyer, Rahier, Rakotomamonjy,
+  Gallinari, and Cord]{rame2022}
+Alexandre Ram{\'e}, Matthieu Kirchmeyer, Thibaud Rahier, Alain Rakotomamonjy,
+  Patrick Gallinari, and Matthieu Cord.
+\newblock Diverse weight averaging for out-of-distribution generalization.
+\newblock In \emph{NeurIPS}, 2022.
+
+\bibitem[Ren et~al.(2018)Ren, Zeng, Yang, and Urtasun]{ren2018}
+Mengye Ren, Wenyuan Zeng, Bin Yang, and Raquel Urtasun.
+\newblock Learning to reweight examples for robust deep learning.
+\newblock In \emph{ICML}, 2018.
+
+\bibitem[Shi et~al.(2022)]{shi2022}
+Yuge Shi et~al.
+\newblock Gradient matching for domain generalization.
+\newblock In \emph{ICLR}, 2022.
+
+\bibitem[Venkateswara et~al.(2017)Venkateswara, Eusebio, Chakraborty, and
+  Panchanathan]{venkateswara2017}
+Hemanth Venkateswara, Jose Eusebio, Shayok Chakraborty, and Sethuraman
+  Panchanathan.
+\newblock Deep hashing network for unsupervised domain adaptation.
+\newblock In \emph{CVPR}, 2017.
+
+\bibitem[Wei et~al.(2025)]{wei2025}
+Tianxin Wei et~al.
+\newblock Connecting domains and contrasting samples: A ladder for domain
+  generalization.
+\newblock \emph{arXiv:2510.16704}, 2025.
+
+\bibitem[Yao et~al.(2022)]{yao2022}
+Xufeng Yao et~al.
+\newblock {PCL}: Proxy-based contrastive learning for domain generalization.
+\newblock In \emph{CVPR}, 2022.
+
+\end{thebibliography}

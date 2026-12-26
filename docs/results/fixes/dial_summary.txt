@@ -1,0 +1,32 @@
+
+dial: target accuracy at the best source-val checkpoint. diff = row minus noise, 95% t-interval over seeds
+variant                   art_pai  cartoon    photo   sketch     avg   worst    std  seeds   diff
+erm_target                  85.55    84.88    98.08    83.55   88.02   83.55   0.23      5   +22.24 [+21.40, +23.09]
+perfect                     71.35    55.32    96.65    51.20   68.63   51.20   0.79      5   +2.85 [+2.00, +3.71]
+mix0.7                      69.26    53.09    96.96    48.46   66.94   48.46   0.72      5   +1.17 [-0.06, +2.39]
+mix0.4                      69.08    53.09    96.65    48.10   66.73   48.10   0.44      5   +0.96 [+0.05, +1.86]
+tgp_shuffled                68.05    53.41    96.26    46.21   65.98   46.21   1.33      5   +0.21 [-0.74, +1.16]
+mix0.1                      69.61    52.90    96.24    45.16   65.98   45.16   0.98      5   +0.20 [-0.44, +0.85]
+mix0.2                      68.59    52.20    96.67    46.20   65.92   46.20   0.81      5   +0.14 [-0.87, +1.15]
+noise                       70.06    52.29    96.05    44.70   65.77   44.70   0.77      5   
+erm                         67.95    52.87    96.12    44.60   65.38   44.60   0.65      5   -0.39 [-1.11, +0.33]
+supcon                      69.18    52.29    96.19    43.43   65.27   43.43   0.27      5   -0.50 [-1.70, +0.70]
+tgp                         69.28    51.14    96.26    42.26   64.74   42.26   1.05      5   -1.04 [-1.65, -0.42]
+
+pre-specified comparisons, paired by seed, 95% t-interval
+  perfect - erm_target: -19.39 [-20.49, -18.29], 5 seeds
+  erm_target - erm: +22.63 [+21.70, +23.56], 5 seeds
+  perfect - noise: +2.85 [+2.00, +3.71], 5 seeds
+  tgp - tgp_shuffled: -1.25 [-2.09, -0.41], 5 seeds
+  tgp - noise: -1.04 [-1.65, -0.42], 5 seeds
+
+agreement of the scores with the true target utility (Spearman, mean over training) and accuracy
+  noise          rho -0.00   accuracy 65.77
+  mix0.1         rho +0.08   accuracy 65.98
+  mix0.2         rho +0.16   accuracy 65.92
+  mix0.4         rho +0.32   accuracy 66.73
+  mix0.7         rho +0.56   accuracy 66.94
+  perfect        rho +1.00   accuracy 68.63
+  tgp            rho +0.14   accuracy 64.74
+  tgp_shuffled   rho +0.16   accuracy 65.98
+  (tgp_shuffled: rho of the scores before they are shuffled)

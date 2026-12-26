@@ -1,0 +1,41 @@
+116 models; methods ['erm', 'l2rw', 'supcon', 'supcon_hard', 'tgp', 'tgp_gate', 'tgp_gate_shuffled', 'tgp_shuffled']; ERM seeds [0, 1, 2, 3, 4, 5, 6, 7]
+  check art_painting seed 3: laptop 83.35, Kaggle 84.86
+  check art_painting seed 4: laptop 80.91, Kaggle 83.06
+  check art_painting seed 5: laptop 82.47, Kaggle 78.71
+  check art_painting seed 6: laptop 81.98, Kaggle 81.20
+  check art_painting seed 7: laptop 82.47, Kaggle 83.89
+done art_painting
+  check cartoon seed 3: laptop 76.07, Kaggle 77.77
+  check cartoon seed 4: laptop 74.62, Kaggle 75.04
+  check cartoon seed 5: laptop 77.05, Kaggle 76.41
+  check cartoon seed 6: laptop 73.42, Kaggle 75.55
+  check cartoon seed 7: laptop 75.17, Kaggle 73.81
+done cartoon
+  check photo seed 3: laptop 95.21, Kaggle 95.33
+  check photo seed 4: laptop 95.57, Kaggle 95.99
+  check photo seed 5: laptop 95.63, Kaggle 94.97
+  check photo seed 6: laptop 95.15, Kaggle 95.27
+  check photo seed 7: laptop 95.57, Kaggle 94.85
+done photo
+  check sketch seed 3: laptop 74.47, Kaggle 76.89
+  check sketch seed 4: laptop 76.53, Kaggle 76.66
+  check sketch seed 5: laptop 73.76, Kaggle 71.98
+  check sketch seed 6: laptop 76.00, Kaggle 76.74
+  check sketch seed 7: laptop 75.57, Kaggle 72.61
+done sketch
+
+Target accuracy, final weights (main)
+                                  art_pai  cartoon    photo   sketch     avg
+single ERM                          82.42    75.29    95.42    75.32   82.11
+probs: ERM, 3 seeds (0-2)           84.03    76.15    95.87    77.20   83.31
+probs: ERM, 8 seeds                 84.67    77.01    95.93    77.37   83.74
+probs: 8 methods, 1 seed            84.49    77.56    95.75    77.78   83.89
+8 methods - 8 ERM: +0.15 [-0.46, +0.76] over 4 targets
+
+Target accuracy, EMA weights (secondary)
+                                  art_pai  cartoon    photo   sketch     avg
+single ERM                          82.44    75.53    95.42    75.35   82.19
+probs: ERM, 3 seeds (0-2)           84.08    76.62    95.87    77.02   83.40
+probs: ERM, 8 seeds                 84.42    77.18    95.87    77.48   83.74
+probs: 8 methods, 1 seed            84.51    77.32    95.77    77.77   83.84
+8 methods - 8 ERM: +0.11 [-0.16, +0.37] over 4 targets

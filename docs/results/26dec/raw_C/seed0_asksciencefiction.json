@@ -1,0 +1,146 @@
+{
+ "seed": 0,
+ "target": "asksciencefiction",
+ "judge_order": [
+  "askanthropology",
+  "askphysics",
+  "askhr",
+  "askdocs",
+  "legaladvice",
+  "explainlikeimfive",
+  "askphilosophy",
+  "askscience"
+ ],
+ "n_judge": 2008,
+ "n_test": 5001,
+ "check_at": [
+  50,
+  250,
+  500,
+  1000,
+  1450
+ ],
+ "repeat_difference": 9.395145246596726e-07,
+ "gpu": "NVIDIA GeForce RTX 4060 Laptop GPU",
+ "steps": 1500,
+ "methods": {
+  "tgp_unseen_1": {
+   "acc": 69.43611145019531,
+   "lr": 0.001,
+   "source_val": 63.9478063583374,
+   "at_edge": false,
+   "skipped_steps": 0,
+   "agreement": [
+    0.7742634415626526,
+    0.08605404943227768,
+    -0.00016335646796505898,
+    -0.08451951295137405,
+    -0.08223056048154831
+   ]
+  },
+  "tgp_unseen_2": {
+   "acc": 67.77644348144531,
+   "lr": 0.001,
+   "source_val": 64.09080147743225,
+   "at_edge": false,
+   "skipped_steps": 0,
+   "agreement": [
+    0.6741676926612854,
+    0.10598734021186829,
+    0.046029482036828995,
+    -0.003914256114512682,
+    0.03368392214179039
+   ]
+  },
+  "tgp_unseen_4": {
+   "acc": 68.43630981445312,
+   "lr": 0.001,
+   "source_val": 64.61712121963501,
+   "at_edge": false,
+   "skipped_steps": 0,
+   "agreement": [
+    0.5801880359649658,
+    0.12555675208568573,
+    0.06654559820890427,
+    0.043653327971696854,
+    0.02674493007361889
+   ]
+  },
+  "tgp_unseen_8": {
+   "acc": 69.73605346679688,
+   "lr": 0.0003,
+   "source_val": 64.48777437210083,
+   "at_edge": false,
+   "skipped_steps": 0,
+   "agreement": [
+    0.8469231128692627,
+    0.4751291573047638,
+    0.26404884457588196,
+    0.12995803356170654,
+    0.1250034123659134
+   ]
+  },
+  "tgp_trained": {
+   "acc": 68.21635437011719,
+   "lr": 0.0003,
+   "source_val": 64.09303784370422,
+   "at_edge": false,
+   "skipped_steps": 0,
+   "agreement": [
+    0.7472872138023376,
+    0.34376445412635803,
+    0.13060055673122406,
+    0.06598611921072006,
+    0.06101587414741516
+   ]
+  },
+  "random": {
+   "acc": 67.95640563964844,
+   "lr": 0.003,
+   "source_val": 66.88440799713135,
+   "at_edge": false,
+   "skipped_steps": 0,
+   "agreement": null
+  },
+  "all": {
+   "acc": 68.19636535644531,
+   "lr": 0.003,
+   "source_val": 66.98803544044495,
+   "at_edge": false,
+   "skipped_steps": 0,
+   "agreement": null
+  },
+  "all_plus_1": {
+   "acc": 67.7364501953125,
+   "lr": 0.03,
+   "source_val": 66.87310338020325,
+   "at_edge": false,
+   "skipped_steps": 0,
+   "agreement": null
+  },
+  "all_plus_2": {
+   "acc": 68.11637878417969,
+   "lr": 0.03,
+   "source_val": 67.04805135726929,
+   "at_edge": false,
+   "skipped_steps": 0,
+   "agreement": null
+  },
+  "all_plus_4": {
+   "acc": 67.89642333984375,
+   "lr": 0.03,
+   "source_val": 67.0084536075592,
+   "at_edge": false,
+   "skipped_steps": 0,
+   "agreement": null
+  },
+  "all_plus_8": {
+   "acc": 67.67646789550781,
+   "lr": 0.03,
+   "source_val": 66.92406296730042,
+   "at_edge": false,
+   "skipped_steps": 0,
+   "agreement": null
+  }
+ }
+}

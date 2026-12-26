@@ -1,0 +1,55 @@
+JOB C: 30 of 30 parts, 330 of 330 tuned runs. GPU: NVIDIA GeForce RTX 4060 Laptop GPU
+N = 2008 judge pairs; rates still at an edge: 0 of 330; largest relative difference on repeating a run: 3.7e-01
+
+accuracy on the other target half, %
+target        askacademia  askbaking  askculinary  askengineers  asksciencefiction  changemyview  average
+method                                                                                                   
+tgp_unseen_1        67.21      63.22        64.22         65.05              67.28         63.13    65.02
+tgp_unseen_2        66.69      63.46        64.34         65.08              66.68         62.36    64.77
+tgp_unseen_4        67.51      62.90        64.90         65.77              67.59         62.83    65.25
+tgp_unseen_8        67.50      63.56        65.01         65.40              68.06         63.36    65.48
+tgp_trained         67.69      62.56        65.10         65.90              66.72         62.81    65.13
+random              69.02      64.21        67.04         68.13              68.46         64.72    66.93
+all                 69.21      64.51        67.18         68.18              68.51         65.04    67.11
+all_plus_1          69.23      64.47        67.10         68.39              68.41         64.71    67.05
+all_plus_2          69.45      64.94        67.29         68.31              68.66         65.07    67.29
+all_plus_4          69.40      64.71        67.25         68.58              68.55         65.08    67.26
+all_plus_8          69.46      64.45        67.38         68.41              68.40         65.21    67.22
+
+agreement with the true usefulness, mean of the 5 checkpoints
+target        askacademia  askbaking  askculinary  askengineers  asksciencefiction  changemyview  average
+method                                                                                                   
+tgp_unseen_1        0.168     -0.031        0.130         0.089              0.153         0.094    0.100
+tgp_unseen_2        0.328      0.092        0.158         0.136              0.327         0.149    0.198
+tgp_unseen_4        0.305     -0.026        0.227         0.102              0.270         0.255    0.189
+tgp_unseen_8        0.284      0.088        0.243         0.136              0.384         0.281    0.236
+tgp_trained         0.243      0.052        0.165         0.250              0.146         0.154    0.168
+
+agreement by step
+                      50     250     500    1000    1450
+tgp_unseen_1       0.453   0.143   0.051  -0.050  -0.096
+tgp_unseen_2       0.580   0.273   0.170   0.049  -0.080
+tgp_unseen_4       0.563   0.252   0.144   0.037  -0.052
+tgp_unseen_8       0.641   0.326   0.170   0.067  -0.024
+tgp_trained        0.538   0.208   0.103   0.032  -0.039
+
+MAIN COMPARISONS, 95% t-interval over targets
+  1 agreement: tgp_unseen_8 - tgp_unseen_1     +0.136 [+0.068, +0.203]
+  2 accuracy: tgp_unseen_8 - random            -1.45 [-2.36, -0.54]
+  3 accuracy: tgp_unseen_8 - all_plus_8        -1.74 [-2.76, -0.71]
+other comparisons
+  accuracy: tgp_unseen_1 - random              -1.91 [-2.81, -1.01]
+  accuracy: tgp_unseen_2 - random              -2.16 [-3.01, -1.31]
+  accuracy: tgp_unseen_4 - random              -1.68 [-2.26, -1.10]
+  accuracy: tgp_unseen_1 - all_plus_1          -2.03 [-2.97, -1.09]
+  accuracy: tgp_unseen_2 - all_plus_2          -2.52 [-3.20, -1.83]
+  accuracy: tgp_unseen_4 - all_plus_4          -2.01 [-2.67, -1.36]
+  accuracy: tgp_unseen_8 - tgp_unseen_1        +0.46 [+0.20, +0.72]
+  accuracy: tgp_unseen_8 - tgp_trained         +0.35 [-0.41, +1.11]
+  accuracy: tgp_trained - random               -1.80 [-2.12, -1.48]
+  accuracy: tgp_unseen_8 - all                 -1.63 [-2.50, -0.75]
+  accuracy: all_plus_8 - all                   +0.11 [-0.06, +0.27]
+  accuracy: random - all                       -0.18 [-0.30, -0.05]
+
+VERDICT 1: more judge subreddits raise the agreement
+VERDICT 2: 8 unseen judges do not clearly beat random weights

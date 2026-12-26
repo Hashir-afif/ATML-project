@@ -1,0 +1,5 @@
+
+ft_oracle: target accuracy at the best source-val checkpoint. diff = row minus noise, 95% t-interval over seeds
+variant                   art_pai  cartoon    photo   sketch     avg   worst    std  seeds   diff
+noise__lam1.0               80.01    74.74    94.33    76.54   81.41   74.74   0.51      3   
+perfect__lam1.0             79.72    74.86    93.41    74.59   80.64   74.59   1.06      3   -0.76 [-4.62, +3.09]

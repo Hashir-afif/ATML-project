@@ -49,8 +49,8 @@ The two workers train separate runs concurrently. They never split an individual
 | --- | ---: | --- | --- | --- | --- | --- | --- | --- |
 | 0 | 35 | 18 / 17 | Hyder | Completed | Hyder | Running | A | |
 | 1 | 35 | 18 / 17 | Hyder | Completed | Hyder | Running | A | |
-| 2 | 30 | 15 / 15 | B | | B | | A | |
-| 3 | 30 | 15 / 15 | B | | B | | B | |
+| 2 | 30 | 15 / 15 | Hyder | Running | B | | A | |
+| 3 | 30 | 15 / 15 | Hyder | Running | B | | B | |
 | 4 | 30 | 15 / 15 | B | | B | | B | |
 
 ## Before launching

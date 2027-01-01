@@ -57,7 +57,7 @@ def smoke():
     print("Smoke passed for both methods", flush=True)
 
 
-def run_worker(shard, gpu, out):
+def run_worker(shard, gpu, out, study=study):
     import torch
 
     if torch.cuda.device_count() != 1:
@@ -66,7 +66,8 @@ def run_worker(shard, gpu, out):
         destination = out / run_dir(args)
         if destination.exists():
             record = study.verify((destination / "result.json").read_bytes(), args)
-            study.verify_diag((destination / "diag.npz").read_bytes(), record)
+            if args.method != "erm":
+                study.verify_diag((destination / "diag.npz").read_bytes(), record)
             print("Verified existing", study.key(args), flush=True)
             continue
         if (ROOT / "PAUSE").exists():
@@ -79,27 +80,38 @@ def run_worker(shard, gpu, out):
             train(args)
             source = Path(run_dir(args))
             record = study.verify((source / "result.json").read_bytes(), args)
-            study.verify_diag((source / "diag.npz").read_bytes(), record)
+            if args.method != "erm":
+                study.verify_diag((source / "diag.npz").read_bytes(), record)
             source.rename(destination)
 
 
-def package(shard, folder, archive):
+def package(shard, folder, archive, study=study):
     with TemporaryDirectory(dir=archive.parent) as tmp:
         staged = Path(tmp) / archive.name
         with ZipFile(staged, "x", ZIP_DEFLATED) as z:
             z.write(folder / "manifest.json", "manifest.json")
             for args in study.jobs(shard):
-                for name in ("result.json", "diag.npz"):
+                files = ("result.json",) if args.method == "erm" else ("result.json", "diag.npz")
+                for name in files:
                     member = Path(run_dir(args)) / name
                     z.write(folder / member, member.as_posix())
         study.read_shard(staged, shard)
         os.link(staged, archive)
 
 
-def launch(shard, out):
+def file_hash(path):
+    with path.open("rb") as stream:
+        digest = hashlib.sha256()
+        for block in iter(lambda: stream.read(2**20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def launch(shard, out, *, study=study, prefix="lambda_one", script=__file__,
+           extra_metadata=None, flags=()):
     import torch
 
-    archive = out / f"lambda_one_shard_{shard}.zip"
+    archive = out / f"{prefix}_shard_{shard}.zip"
     if archive.exists():
         study.read_shard(archive, shard)
         print(f"COMPLETE. Verified existing {archive}")
@@ -108,19 +120,16 @@ def launch(shard, out):
     if len(devices) != 2 or any("T4" not in name for name in devices):
         raise SystemExit(f"Select T4 x2. Found {devices}")
     if subprocess.check_output(["git", "status", "--porcelain", "--", "scripts", "tgp", "kaggle",
-                                "LAMBDA_ONE.md", "tests"]):
+                                "LAMBDA_ONE.md", "tests", "configs/positive_negative", "DINO_NEGATIVES.md"]):
         raise SystemExit("Commit the experiment plan and code before production training")
     subprocess.run([sys.executable, "-m", "pytest", "tests", "-q"], check=True)
     images = ROOT / "data/pacs_images.pt"
     if not images.exists():
         subprocess.run([sys.executable, "scripts/prepare_images.py"], check=True)
-    subprocess.run([sys.executable, "-u", str(Path(__file__).resolve()), "--smoke"], check=True)
-    with images.open("rb") as stream:
-        digest = hashlib.sha256()
-        for block in iter(lambda: stream.read(2**20), b""):
-            digest.update(block)
+    subprocess.run([sys.executable, "-u", str(Path(script).resolve()), *flags, "--smoke"], check=True)
+    extra = extra_metadata(images) if extra_metadata else {}
     metadata = dict(shard=shard, devices=devices, torch=str(torch.__version__), cuda=torch.version.cuda,
-                    images_sha256=digest.hexdigest(), runs=[list(study.key(a)) for a in study.jobs(shard)],
+                    images_sha256=file_hash(images), **extra, runs=[list(study.key(a)) for a in study.jobs(shard)],
                     commit=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip())
     folder = archive.with_suffix("")
     folder.mkdir(parents=True, exist_ok=True)
@@ -139,14 +148,14 @@ def launch(shard, out):
         workers = []
         for gpu in range(2):
             log = stack.enter_context((out / f"{archive.stem}_gpu{gpu}.log").open("a"))
-            command = [sys.executable, "-u", str(Path(__file__).resolve()), "--shard", str(shard),
+            command = [sys.executable, "-u", str(Path(script).resolve()), *flags, "--shard", str(shard),
                        "--worker", str(gpu), "--out", str(folder)]
             env = dict(os.environ, CUDA_VISIBLE_DEVICES=visible[gpu])
             workers.append(subprocess.Popen(command, env=env, stdout=log, stderr=subprocess.STDOUT))
         codes = [worker.wait() for worker in workers]
     if any(codes):
         raise SystemExit(f"Worker exits {codes}. Check {archive.stem}_gpu*.log and resume the same shard.")
-    package(shard, folder, archive)
+    package(shard, folder, archive, study)
     print(f"COMPLETE. Verified {len(metadata['runs'])} runs in {archive}")
 
 

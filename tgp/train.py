@@ -31,6 +31,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
+from .ablation import CACHE, NegativeQueue, diagnostics, load_dino
 from .data import DATASETS, DOMAINS, NUM_CLASSES, FeatureBank, add_shortcut, reserve_probe_images, roles
 from .losses import bounded_weights, corrupt_pairs, gated_weights, pair_losses, pcl_loss, select_hard_pairs
 from .images import ImageBank
@@ -96,6 +97,10 @@ def get_args(argv=None):
     ap.add_argument("--save_model", action="store_true",
                     help="save the final model (and EMA copy) to <run dir>/model.pt in fp16")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    # Omit unused flags from the config so historical archive schemas stay identical.
+    ap.add_argument("--pos_source", choices=["batch", "dino"], default=argparse.SUPPRESS)
+    ap.add_argument("--dino_feats", default=argparse.SUPPRESS)
+    ap.add_argument("--queue", type=int, default=argparse.SUPPRESS)
     return ap.parse_args(argv)
 
 
@@ -151,6 +156,18 @@ def train(args):
     if args.shortcut < 1:
         add_shortcut(bank, args.shortcut)
     probe_pool = reserve_probe_images(bank, args.probe_holdout) if args.probe_holdout else {}
+    use_dino = getattr(args, "pos_source", "batch") == "dino"
+    capacity = getattr(args, "queue", 0)
+    if capacity < 0:
+        raise ValueError("Queue capacity must be nonnegative")
+    if use_dino or capacity:
+        if (args.method not in ("tgp", "tgp_shuffled") or args.dataset != "pacs"
+                or args.backbone != "resnet18" or args.pair_mode != "hard"
+                or args.denominator != "neg" or args.corrupt or args.dropout
+                or args.oracle_split or args.log_oracle_rho):
+            raise ValueError("Ablations require PACS ResNet-18 TGP with hard pairs and neg denominator")
+    dino = load_dino(getattr(args, "dino_feats", CACHE), bank) if use_dino else None
+    queue = NegativeQueue(capacity) if capacity else None
     # separate streams, so probe draws and weight shuffles cannot change later training batches
     probe_gen = torch.Generator(device=dev).manual_seed(args.seed + 10_000) if args.fix_sampling else gen
     perm_gen = torch.Generator(device=dev).manual_seed(args.seed + 20_000) if args.fix_sampling else gen
@@ -199,12 +216,18 @@ def train(args):
         if args.method in PAIR_METHODS:
             n_ab = 2 * B
             z = F.normalize(model.proj(h[:n_ab]), dim=1)
-            pairs, sim = select_hard_pairs(z, y[:n_ab], dom[:n_ab], a, b, args.max_pairs, args.pair_mode, gen)
+            ranking = dino[torch.cat((ia, ib))] if use_dino else z
+            pairs, sim = select_hard_pairs(ranking, y[:n_ab], dom[:n_ab], a, b, args.max_pairs, args.pair_mode, gen)
             bad = torch.zeros(len(pairs), dtype=torch.bool, device=dev)
             if args.corrupt and len(pairs):
                 pairs, bad = corrupt_pairs(pairs, y[:n_ab], torch.arange(B, n_ab, device=dev), args.corrupt, corrupt_gen)
                 sim = (z[pairs[:, 0]] * z[pairs[:, 1]]).sum(1).detach()
             y_den = y[:n_ab] if args.denominator == "neg" else None
+            pool, active = f[:n_ab], None
+            if queue is not None:
+                pool, y_den = queue.pool(pool, y_den, c)
+                active = n_ab
+                z = F.normalize(model.proj(model.adapter(pool)), dim=1)
             util = None
             if len(pairs) == 0:
                 w = torch.ones(0, device=dev)
@@ -236,7 +259,7 @@ def train(args):
                 g_probe = probe_gradient(model, fp, yp)
                 if (step + 1) % args.eval_every == 0:
                     probe_norm = sum((g ** 2).sum() for g in g_probe.values()).sqrt().item()
-                util = pair_utilities(model, f[:n_ab].detach(), pairs, g_probe, args.tau, y_den)
+                util = pair_utilities(model, pool.detach(), pairs, g_probe, args.tau, y_den, active)
                 if args.method == "oracle" and args.oracle_mix < 1:
                     pure = util / util.square().mean().sqrt().clamp_min(1e-12)
                     noise = torch.randn(len(util), generator=perm_gen, device=dev)
@@ -261,7 +284,7 @@ def train(args):
             else:
                 w = torch.ones(len(pairs), device=dev)
             if len(pairs):
-                loss_con = (w.detach() * pair_losses(z, pairs, args.tau, y_den)).mean()
+                loss_con = (w.detach() * pair_losses(z, pairs, args.tau, y_den, active)).mean()
 
             if util is not None and step % args.diag_every == 0:
                 diag["step"].append(np.full(len(pairs), step))
@@ -284,6 +307,11 @@ def train(args):
             loss_con = F.cross_entropy(model.classifier(model.adapter(backbone_feats(xt))), yt)
 
         loss = loss_cls + args.lam * loss_con
+        if queue is not None:
+            queue.push(f, y, dom)
+        evaluate = (step + 1) % args.eval_every == 0 or step + 1 == args.steps
+        if evaluate and (use_dino or capacity):
+            extra = diagnostics(model, loss_cls, args.lam * loss_con, y_den, pairs)
         opt.zero_grad(set_to_none=True)
         scaler.scale(loss).backward()
         scaler.step(opt)
@@ -299,11 +327,13 @@ def train(args):
                 for be, bm in zip(ema.buffers(), model.buffers()):
                     be.copy_(bm)
 
-        if (step + 1) % args.eval_every == 0 or step + 1 == args.steps:
+        if evaluate:
             va, te = accuracy(model, bank, "val", amp), accuracy(model, bank, "test", amp)
             history.append({"step": step + 1, "val": va, "test": te,
                             "loss_cls": loss_cls.item(), "loss_con": loss_con.item(),
                             "probe_grad_norm": probe_norm})
+            if use_dino or capacity:
+                history[-1].update(extra)
             if va > best["val"]:
                 best = {"val": va, "test": te, "step": step + 1}
             if ema is not None:

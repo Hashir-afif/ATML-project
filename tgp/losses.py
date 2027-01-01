@@ -21,14 +21,23 @@ def log_prob_matrix(z, tau, y=None):
     return logits - torch.logaddexp(logits, neg.clamp(min=-1e4))
 
 
-def pair_losses(z, pairs, tau, y=None):
+def pair_losses(z, pairs, tau, y=None, active=None):
     """Symmetric SupCon loss of each positive pair (i, j): -(log p(j|i) + log p(i|j)) / 2.
 
     z: [N, d] L2-normalised embeddings; pairs: [P, 2] long. Returns [P].
     y: optional labels; see log_prob_matrix.
     """
-    lp = log_prob_matrix(z, tau, y)
     i, j = pairs[:, 0], pairs[:, 1]
+    if active is not None:
+        # Both endpoints are in the live A/B prefix. Queue entries only supply negatives.
+        logits = z[:active] @ z.T / tau
+        same = y[:active, None] == y[None, :]
+        neg = torch.logsumexp(logits.masked_fill(same, float("-inf")), dim=1).clamp(min=-1e4)
+        def directional(a, b):
+            pos = logits[a, b]
+            return torch.logaddexp(pos, neg[a]) - pos
+        return (directional(i, j) + directional(j, i)) / 2
+    lp = log_prob_matrix(z, tau, y)
     return -(lp[i, j] + lp[j, i]) / 2
 
 

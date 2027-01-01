@@ -33,14 +33,14 @@ def probe_gradient(model, x_probe, y_probe):
     return {k: g.detach() for k, g in zip(params, grads)}
 
 
-def pair_utilities(model, x_pool, pairs, g_probe, tau, y=None):
+def pair_utilities(model, x_pool, pairs, g_probe, tau, y=None, active=None):
     """u_p = <grad l_p, g_probe> for every pair p, via one forward-mode JVP. Returns [P] (detached)."""
     primals = {k: v.detach() for k, v in adapter_params(model).items()}
 
     def losses_fn(p):
         h = functional_call(model.adapter, p, (x_pool,))
         z = F.normalize(model.proj(h), dim=1)
-        return pair_losses(z, pairs, tau, y)
+        return pair_losses(z, pairs, tau, y, active)
 
     was_training = model.training
     model.eval()  # deterministic forward (matters only if the adapter uses dropout)

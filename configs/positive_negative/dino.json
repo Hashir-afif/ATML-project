@@ -1,0 +1,30 @@
+{
+  "pos_source": "dino",
+  "queue": 0,
+  "lambdas": [
+    0.1,
+    1.0
+  ],
+  "shards": {
+    "0": {
+      "account": "mhyderchaudhry",
+      "runs": 35
+    },
+    "1": {
+      "account": "mhyderchaudhry",
+      "runs": 35
+    },
+    "2": {
+      "account": "hyderchaudhry",
+      "runs": 30
+    },
+    "3": {
+      "account": "hyderchaudhry",
+      "runs": 30
+    },
+    "4": {
+      "account": "hyderchaudhry",
+      "runs": 30
+    }
+  }
+}

@@ -47,7 +47,7 @@ The two workers train separate runs concurrently. They never split an individual
 
 | Shard | Runs per config | GPU 0 / GPU 1 | dino owner | Status | queue owner | Status | both owner | Status |
 | --- | ---: | --- | --- | --- | --- | --- | --- | --- |
-| 0 | 35 | 18 / 17 | Hyder | Completed | Hyder | Complete | Hyder | Running |
+| 0 | 35 | 18 / 17 | Hyder | Completed | Hyder | Complete | Hyder | Completed |
 | 1 | 35 | 18 / 17 | Hyder | Completed | Hyder | Complete | Hyder | Running |
 | 2 | 30 | 15 / 15 | Hyder | Completed | Hyder | Complete | A | |
 | 3 | 30 | 15 / 15 | Hyder | Completed | Hyder | Complete | Hyder | Complete |
